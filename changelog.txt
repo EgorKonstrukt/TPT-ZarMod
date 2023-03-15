@@ -2,4 +2,4 @@
 # Erase and replace the changelog for every release, do not just append changes to the end
 # Lines starting with # and empty lines are ignored
 
-- Fix crash texter, VOLT, ACOL and MVSD
+Update to v97 thanks to catsoften
