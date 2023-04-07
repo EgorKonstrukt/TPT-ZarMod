@@ -1940,8 +1940,8 @@ void GameView::DoDraw()
 	auto *g = GetGraphics();
 	for (auto x = 0U; x < fadeout.size(); ++x)
 	{
-		g->draw_line(x, YRES + 1, x, YRES + 18, 0, 0, 0, fadeout[x]);
-		g->draw_line(XRES - x, YRES + 1, XRES - x, YRES + 18, 0, 0, 0, fadeout[x]);
+		g->draw_line(x, YRES + 1, x, YRES + 36, 0, 0, 0, fadeout[x]);
+		g->draw_line(XRES - x + 15, YRES + 1, XRES - x + 15, YRES + 36, 0, 0, 0, fadeout[x]);
 	}
 
 	c->Tick();
