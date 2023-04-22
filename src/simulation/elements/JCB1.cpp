@@ -1,5 +1,7 @@
 #include "simulation/ElementCommon.h"
 
+#include "simulation/FixedUtils.h"
+
 static int update(UPDATE_FUNC_ARGS);
 static int graphics(GRAPHICS_FUNC_ARGS);
 void Element_CLST_create(ELEMENT_CREATE_FUNC_ARGS);
@@ -14,7 +16,8 @@ std::vector<std::pair<String, int> > quotes({
 	std::make_pair(String("No spamming!"), 0xFFFFFF),
 	std::make_pair(String("BANHAMMER!"), 0xFF0000),
 	std::make_pair(String("Thread locked!"), 0xFF0000),
-	std::make_pair(String("Download my mod!"), 0xFFFFFF)
+	std::make_pair(String("Download my mod!"), 0xFFFFFF),
+	std::make_pair(String("I'm playing games, so I'm busy"), 0x7F7F7F)
 });
 
 void Element::Element_JCB1() {
@@ -56,6 +59,8 @@ void Element::Element_JCB1() {
 	HighTemperature = ITH;
 	HighTemperatureTransition = NT;
 
+	FixedMultiplier = 100000000; // 8
+
 	DefaultProperties.life = 75;
 
 	Create = &Element_CLST_create;
@@ -78,6 +83,8 @@ static int update(UPDATE_FUNC_ARGS) {
 
 	// Targetting
 	int xdiff, ydiff, tx, ty;
+	float angle1 = FROM_FIXED_E(parts[i].tmp3, PT_JCB1);
+	float angle2 = FROM_FIXED_E(parts[i].tmp4, PT_JCB1);
 	int count = 0;
 	bool aggressive = false;
 	for (unsigned int j = 0; j < MAX_FIGHTERS; ++j) {
@@ -89,27 +96,29 @@ static int update(UPDATE_FUNC_ARGS) {
 		
 		if (count == 0) { // Laser 1
 			// Ease angle1 towards the FIGH
-			parts[i].tmp3 += (atan2(ydiff, xdiff) - parts[i].tmp3) / 20.0f;
-			Element_SPDR_intersect_line(sim, x, y, cos(parts[i].tmp3), sin(parts[i].tmp3), tx, ty, 9);
+			angle1 += (atan2(ydiff, xdiff) - angle1) / 20.0f;
+			Element_SPDR_intersect_line(sim, x, y, cos(angle1), sin(angle1), tx, ty, 9);
 			sim->CreateLine(x, y, tx, ty, PT_LASR);
 		}
 		else if (count == 0 || count == 1) { // Laser 2
 			// Ease angle2 towards the FIGH
-			parts[i].tmp4 += (atan2(ydiff, xdiff) - parts[i].tmp4) / 20.0f;
-			Element_SPDR_intersect_line(sim, x, y, cos(parts[i].tmp4), sin(parts[i].tmp4), tx, ty, 9);
+			angle2 += (atan2(ydiff, xdiff) - angle2) / 20.0f;
+			Element_SPDR_intersect_line(sim, x, y, cos(angle2), sin(angle2), tx, ty, 9);
 			sim->CreateLine(x, y, tx, ty, PT_LASR);
 		}
 		if (RNG::Ref().chance(1, 50)) { // Guided missile
 			int ni = sim->create_part(-1, x, y + (RNG::Ref().chance(1, 2) ? -2 : 2), PT_MSSL);
 			if (ni > -1) {
-				parts[ni].tmp3 = parts[sim->fighters[j].stkmID].x;
-				parts[ni].tmp4 = parts[sim->fighters[j].stkmID].y;
+				parts[ni].tmp3 = (int)(parts[sim->fighters[j].stkmID].x + 0.5f);
+				parts[ni].tmp4 = (int)(parts[sim->fighters[j].stkmID].y + 0.5f);
 				parts[ni].life = 0;
 			}
 		}
 
 		++count;
 	}
+	parts[i].tmp3 = TO_FIXED_E(angle1, PT_JCB1);
+	parts[i].tmp4 = TO_FIXED_E(angle2, PT_JCB1);
 
 	if (!aggressive) {
 		// Project force field

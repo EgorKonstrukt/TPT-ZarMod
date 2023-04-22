@@ -1,5 +1,8 @@
 #include "simulation/ElementCommon.h"
 #include "simulation/mvsd/movingsolids.h"
+
+#include "simulation/FixedUtils.h"
+
 #include <iostream>
 
 static int update(UPDATE_FUNC_ARGS);
@@ -34,6 +37,8 @@ void Element::Element_MVSD() {
 	Description = "Moving Solid. Mimics its ctype.";
 
 	Properties = TYPE_SOLID;
+
+	FixedMultiplier = 10000; // 4
 
 	Update = &update;
 	Graphics = &graphics;
@@ -71,8 +76,8 @@ static int update(UPDATE_FUNC_ARGS) {
 
 		// If the solid was cut, we'll need to set its velocity to the original
 		if (parts[i].flags == 1) {
-			MOVINGSOLID::solids[parts[i].tmp2].set_velocity(parts[i].tmp3, parts[i].tmp4);
-			parts[i].tmp3 = parts[i].tmp4 = 0.0f;
+			MOVINGSOLID::solids[parts[i].tmp2].set_velocity(FROM_FIXED_E(parts[i].tmp3, PT_MVSD), FROM_FIXED_E(parts[i].tmp4, PT_MVSD));
+			parts[i].tmp3 = parts[i].tmp4 = 0;
 		}
 
 		parts[i].flags = 0;

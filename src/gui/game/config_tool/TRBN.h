@@ -16,6 +16,8 @@
 #include "gui/game/config_tool/util.h"
 #include "Misc.h"
 
+#include "simulation/FixedUtils.h"
+
 class ConfigTRBNWindow: public ui::Window {
 public:
 	ConfigTool * tool;
@@ -83,7 +85,7 @@ ConfigTRBNWindow::ConfigTRBNWindow(ConfigTool * tool_, Simulation * sim_, ui::Po
 	ui::Label * tempLabel = make_left_label(ui::Point(4, 24), ui::Point(100, 15), "Min air vel.");
 	AddComponent(tempLabel);
 
-    tmp3_val = sim->parts[pid].tmp3;
+    tmp3_val = FROM_FIXED_E(sim->parts[pid].tmp3, PT_TRBN);
 	tmp3 = make_left_textbox(ui::Point(100, 24), ui::Point(80, 15), String::Build(tmp3_val), "0.3");
     FLOAT_INPUT(tmp3, tmp3_val)
     AddComponent(tmp3);
@@ -92,7 +94,7 @@ ConfigTRBNWindow::ConfigTRBNWindow(ConfigTool * tool_, Simulation * sim_, ui::Po
 	tempLabel = make_left_label(ui::Point(4, 44), ui::Point(100, 15), "Min part. vel.");
 	AddComponent(tempLabel);
 
-	tmp4_val = sim->parts[pid].tmp4;
+	tmp4_val = FROM_FIXED_E(sim->parts[pid].tmp4, PT_TRBN);
 	tmp4 = make_left_textbox(ui::Point(100, 44), ui::Point(80, 15), String::Build(tmp4_val), "1.0");
 	FLOAT_INPUT(tmp4, tmp4_val)
     AddComponent(tmp4);
@@ -101,11 +103,11 @@ ConfigTRBNWindow::ConfigTRBNWindow(ConfigTool * tool_, Simulation * sim_, ui::Po
 	ui::Button * okayButton = make_center_button(ui::Point(Size.X / 2, Size.Y-16), ui::Point(Size.X / 2, 16), "OK");
 	okayButton->SetActionCallback({ [this] {
 		// Set property
-        PropertyValue value;
-        value.Float = tmp3_val;
-        sim->flood_prop(pos.X, pos.Y, offsetof(Particle, tmp3), value, StructProperty::Float);
-        value.Float = tmp4_val;
-        sim->flood_prop(pos.X, pos.Y, offsetof(Particle, tmp4), value, StructProperty::Float);
+		PropertyValue value;
+		value.Integer = TO_FIXED_E(tmp3_val, PT_TRBN);
+		sim->flood_prop(pos.X, pos.Y, offsetof(Particle, tmp3), value, StructProperty::Integer);
+		value.Integer = TO_FIXED_E(tmp4_val, PT_TRBN);
+		sim->flood_prop(pos.X, pos.Y, offsetof(Particle, tmp4), value, StructProperty::Integer);
 
 		CloseActiveWindow();
 		SelfDestruct();

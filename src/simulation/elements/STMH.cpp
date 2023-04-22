@@ -98,7 +98,7 @@ static int graphics(GRAPHICS_FUNC_ARGS) {
 
 	// Cooking
 	// Well done (Around 70 - 80 C)
-	if (cpart->tmp3 > 273.15f + 40.0f) {
+	if (cpart->tmp3 > 273 + 40) {
 		float percent_fade = std::min(cpart->tmp3 - 273.15f, 80.0f) / 80.0f;
 		percent_fade += ((abs(nx - ny) * (nx + ny) + nx) % 5) / 10.0f; // Noise
 
@@ -112,13 +112,13 @@ static int graphics(GRAPHICS_FUNC_ARGS) {
 		}
 	}
 	// Burnt (Above 110 C)
-	if (cpart->tmp3 > 273.15f + 110.0f) {
+	if (cpart->tmp3 > 273 + 110) {
 		float m = 1.0f - std::min(cpart->tmp3 - 273.15f + 90.0f, 200.0f) / 200.0f;
 		m = 0.2 + 0.8 * m; // Prevent 100% black
 		*colr *= m, *colg *= m, *colb *= m;
 	}
 	// Blue when cold
-	if (cpart->temp < 273 && cpart->tmp3 < 273.15f + 110.0f) {
+	if (cpart->temp < 273 && cpart->tmp3 < 273 + 110) {
 		*colr -= (int)restrict_flt((273-cpart->temp)/5,0,80);
 		*colg += (int)restrict_flt((273-cpart->temp)/4,0,40);
 		*colb += (int)restrict_flt((273-cpart->temp)/1.5,0,100);

@@ -104,7 +104,7 @@ static int update(UPDATE_FUNC_ARGS) {
 	}
 
 	// Try to swap with liquid at new velocity
-	rx = round(parts[i].tmp3), ry = round(parts[i].tmp4);
+	rx = parts[i].tmp3, ry = parts[i].tmp4;
 	if (BOUNDS_CHECK && (rx || ry)) {
 		r = pmap[y + ry][x + rx];
 		if (!r) { // Cannot move there, pick new velocity next frame by resetting tmp3/4 to 0

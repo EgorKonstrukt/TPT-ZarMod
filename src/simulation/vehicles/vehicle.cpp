@@ -1,6 +1,7 @@
 #include "simulation/vehicles/vehicle.h"
 #include "graphics/Pixel.h"
 #include "graphics/Renderer.h"
+#include "simulation/FixedUtils.h"
 
 Vehicle& VehicleBuilder::Build() {
     if (vehicle) delete vehicle;
@@ -40,5 +41,5 @@ void draw_px_raw(const std::vector<VehiclePixel> &img, Renderer *ren, Particle *
 }
 
 void draw_px(const std::vector<VehiclePixel> &img, Renderer *ren, Particle *cpart, float rotation) {
-    draw_px_raw(img, ren, cpart, cpart->x, cpart->y, cpart->tmp4, rotation);
+    draw_px_raw(img, ren, cpart, cpart->x, cpart->y, FROM_FIXED(cpart->tmp4, ren->sim->elements[cpart->type].FixedMultiplier), rotation);
 }

@@ -7,6 +7,8 @@
 #include "simulation/ElementCommon.h"
 #include "simulation/mvsd/movingsolids.h"
 
+#include "simulation/FixedUtils.h"
+
 
 // A group of moving solids
 MOVINGSOLID::MVSDGroup::MVSDGroup() {
@@ -261,8 +263,8 @@ void MOVINGSOLID::MVSDGroup::update(Particle *parts, int pmap[YRES][XRES], Simul
     // In case, for example, solid was cut
     if (particle_removed && particle_ids.size() > 0) {
         parts[particle_ids[0]].flags = 1;
-        parts[particle_ids[0]].tmp3 = vx;
-        parts[particle_ids[0]].tmp4 = vy;
+        parts[particle_ids[0]].tmp3 = TO_FIXED_E(vx, PT_MVSD);
+        parts[particle_ids[0]].tmp4 = TO_FIXED_E(vy, PT_MVSD);
     }
 
     // We can approximate the center of gravity update

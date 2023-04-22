@@ -54,6 +54,7 @@ public:
 	float BoilingPoint = -1.0f; // Used for LQUD state
 
 	int FoodValue;
+	unsigned int FixedMultiplier;
 
 	int (*Update) (UPDATE_FUNC_ARGS);
 	int (*Graphics) (GRAPHICS_FUNC_ARGS);

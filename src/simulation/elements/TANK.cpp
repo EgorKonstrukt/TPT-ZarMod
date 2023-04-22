@@ -2,6 +2,8 @@
 #include "simulation/vehicles/vehicle.h"
 #include "simulation/vehicles/kv2.h"
 
+#include "simulation/FixedUtils.h"
+
 static int update(UPDATE_FUNC_ARGS);
 static int graphics(GRAPHICS_FUNC_ARGS);
 static void changeType(ELEMENT_CHANGETYPE_FUNC_ARGS);
@@ -53,6 +55,8 @@ void Element::Element_TANK() {
 	HighTemperature = ITH;
 	HighTemperatureTransition = NT;
 
+	FixedMultiplier = 100000000; // 8
+
 	Update = &update;
 	Graphics = &graphics;
 	ChangeType = &changeType;
@@ -62,12 +66,13 @@ static void changeType(ELEMENT_CHANGETYPE_FUNC_ARGS) {
 	if (to == PT_NONE && sim->parts[i].life <= 0) {
 		// Die into a tank shaped pile of BRMT and BREC
 		int j, t;
+		float angle = FROM_FIXED_E(sim->parts[i].tmp3, PT_TANK);
 		for (auto px = KV2_PIXELS.begin(); px != KV2_PIXELS.end(); ++px) {
 			t = RNG::Ref().between(0, 100);
 			if (t < 70)
-				j = Element_CYTK_create_part(sim, px->x, px->y, PT_BRMT, sim->parts[i].tmp3, sim->parts, i);
+				j = Element_CYTK_create_part(sim, px->x, px->y, PT_BRMT, angle, sim->parts, i);
 			else
-				j = Element_CYTK_create_part(sim, px->x, px->y, PT_BREC, sim->parts[i].tmp3, sim->parts, i);
+				j = Element_CYTK_create_part(sim, px->x, px->y, PT_BREC, angle, sim->parts, i);
 			if (j > -1) {
 				sim->parts[j].dcolour = 0xCF000000 | PIXRGB(px->r, px->g, px->b);
 				sim->parts[j].vx = sim->parts[i].vx;
@@ -94,6 +99,7 @@ static int update(UPDATE_FUNC_ARGS) {
 	 * the STKM and STK2
 	 */
 	float ovx = parts[i].vx, ovy = parts[i].vy;
+	float angle = FROM_FIXED_E(parts[i].tmp3, PT_TANK);
 	bool has_collision;
 	Element_CYTK_initial_collision(sim, parts, i, KV2, has_collision);
 
@@ -117,15 +123,15 @@ static int update(UPDATE_FUNC_ARGS) {
 	// If life <= 150 spawn sparks (EMBR)
 	if (parts[i].life <= 150) {
 		if (RNG::Ref().chance(1, 50))
-			Element_CYTK_create_part(sim, KV2.width * 0.4f, -KV2.height / 2, PT_EMBR, parts[i].tmp3, parts, i);
+			Element_CYTK_create_part(sim, KV2.width * 0.4f, -KV2.height / 2, PT_EMBR, angle, parts, i);
 		if (RNG::Ref().chance(1, 50))
-			Element_CYTK_create_part(sim, -KV2.width * 0.4f, -KV2.height / 2, PT_EMBR, parts[i].tmp3, parts, i);
+			Element_CYTK_create_part(sim, -KV2.width * 0.4f, -KV2.height / 2, PT_EMBR, angle, parts, i);
 		if (RNG::Ref().chance(1, 50))
-			Element_CYTK_create_part(sim, 0, -KV2.height / 2, PT_EMBR, parts[i].tmp3, parts, i);
+			Element_CYTK_create_part(sim, 0, -KV2.height / 2, PT_EMBR, angle, parts, i);
 	}
 	// If life <= 300 spawn fire damage
 	if (parts[i].life <= 300 && RNG::Ref().chance(1, 30)) {
-		Element_CYTK_create_part(sim, -KV2.width * 0.4f, -KV2.height / 2, PT_FIRE, parts[i].tmp3, parts, i);
+		Element_CYTK_create_part(sim, -KV2.width * 0.4f, -KV2.height / 2, PT_FIRE, angle, parts, i);
 	}
 
 	// Player controls
@@ -156,14 +162,14 @@ static int update(UPDATE_FUNC_ARGS) {
 		if (has_collision || parts[i].tmp == 1) { // Accelerating only can be done on ground or if rocket
 			float ax = has_collision ? -KV2.acceleration : -KV2.fly_acceleration / 8.0f, ay = 0.0f;
 			if (cmd == LEFT) { // Left
-				rotate(ax, ay, parts[i].tmp3);
+				rotate(ax, ay, angle);
 				parts[i].vx += ax, parts[i].vy += ay;
 				parts[i].tmp4 = 0; // Set face direction
 				parts[i].y -= 0.5;
 			}
 			else if (cmd == RIGHT) { // Right
 				ax *= -1;
-				rotate(ax, ay, parts[i].tmp3);
+				rotate(ax, ay, angle);
 				parts[i].vx += ax, parts[i].vy += ay;
 				parts[i].tmp4 = 1; // Set face direction
 				parts[i].y -= 0.5;
@@ -175,31 +181,31 @@ static int update(UPDATE_FUNC_ARGS) {
 		}
 		else if (cmd2 == DOWN) { // Fly or shoot (down)
 			if (parts[i].tmp == 1 || parts[i].tmp == 2) { // Flamethrower
-				int j = Element_CYTK_create_part(sim, -KV2.width * 0.4f, -KV2.height / 2, PT_BCOL, parts[i].tmp3, parts, i);
+				int j = Element_CYTK_create_part(sim, -KV2.width * 0.4f, -KV2.height / 2, PT_BCOL, angle, parts, i);
 				if (j > -1) {
 					parts[j].life = RNG::Ref().between(0, 100) + 50;
 					parts[j].vx = parts[i].tmp4 ? 15 : -15;
 					parts[j].vy = -(RNG::Ref().between(0, 3) + 3);
 					if (parts[i].tmp == 1) // Plasma
 						parts[j].temp = 9000.0f;
-					rotate(parts[j].vx, parts[j].vy, parts[i].tmp3);
+					rotate(parts[j].vx, parts[j].vy, angle);
 				}
 			}
 			else if ((parts[i].tmp == 3 || parts[i].tmp == 0)) { // BOMB
 				if (sim->timer % 50 == 0) {
 					int j1 = Element_CYTK_create_part(sim, -KV2.width * 0.4f, -KV2.height / 2,
-						parts[i].tmp == 3 ? PT_BOMB : PT_FSEP, parts[i].tmp3, parts, i);
+						parts[i].tmp == 3 ? PT_BOMB : PT_FSEP, angle, parts, i);
 					if (j1 > -1) {
 						parts[j1].life = 20;
 						parts[j1].vx = parts[i].tmp4 ? 550 : -550;
 						parts[j1].vy = 0;
 						parts[j1].temp = 9999.0f;
-						rotate(parts[j1].vx, parts[j1].vy, parts[i].tmp3);
+						rotate(parts[j1].vx, parts[j1].vy, angle);
 					}
 				}
 				// Turret flame when firing (Not with BOMB)
 				if (parts[i].tmp != 3) {
-					int j2 = Element_CYTK_create_part(sim, -KV2.width * 0.4f + 1, -KV2.height / 2, PT_BANG, parts[i].tmp3, parts, i);
+					int j2 = Element_CYTK_create_part(sim, -KV2.width * 0.4f + 1, -KV2.height / 2, PT_BANG, angle, parts, i);
 					parts[j2].temp = 1500.0f;
 				}
 			}
@@ -212,6 +218,6 @@ static int update(UPDATE_FUNC_ARGS) {
 
 static int graphics(GRAPHICS_FUNC_ARGS) {
 	*cola = 0;
-	draw_kv2(ren, cpart, cpart->tmp3);
+	draw_kv2(ren, cpart, FROM_FIXED(cpart->tmp3, ren->sim->elements[PT_TANK].FixedMultiplier));
 	return 0;
 }

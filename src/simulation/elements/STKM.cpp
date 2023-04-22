@@ -415,8 +415,8 @@ int Element_STKM_run_stickman(playerst *playerp, UPDATE_FUNC_ARGS)
 					sim->kill_part(ID(r));
 				}
 				if ((TYP(r) == PT_STMH || TYP(r) == PT_UDDR || TYP(r) == PT_FLSH) && parts[i].life<100) {
-					bool is_cooked = parts[ID(r)].tmp3 > 40.0f + 273.15f;
-					bool is_edible = parts[ID(r)].tmp3 > 273.15f; // Frozen meat is inedible
+					bool is_cooked = parts[ID(r)].tmp3 > 40 + 273;
+					bool is_edible = parts[ID(r)].tmp3 > 273; // Frozen meat is inedible
 
 					if (is_edible) {
 						parts[i].life += is_cooked ? 10 : -5;

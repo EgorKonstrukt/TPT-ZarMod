@@ -64,8 +64,8 @@ static void create(ELEMENT_CREATE_FUNC_ARGS) {
 	sim->parts[i].vy = sin(angle);
 
 	// Store spawn location
-	sim->parts[i].tmp3 = sim->parts[i].x;
-	sim->parts[i].tmp4 = sim->parts[i].y;
+	sim->parts[i].tmp3 = (int)(sim->parts[i].x + 0.5f);
+	sim->parts[i].tmp4 = (int)(sim->parts[i].y + 0.5f);
 }
 
 static int update(UPDATE_FUNC_ARGS) {

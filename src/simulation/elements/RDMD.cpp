@@ -1,5 +1,7 @@
 #include "simulation/ElementCommon.h"
 
+#include "simulation/FixedUtils.h"
+
 static int update(UPDATE_FUNC_ARGS);
 static int graphics(GRAPHICS_FUNC_ARGS);
 void Element_RDMD_create(ELEMENT_CREATE_FUNC_ARGS);
@@ -43,6 +45,8 @@ void Element::Element_RDMD() {
 	HighTemperature = 4027.0f + 273.15f;
 	HighTemperatureTransition = PT_LAVA;
 
+	FixedMultiplier = 100000000; // 8
+
 	Create = &Element_RDMD_create;
 	Update = &update;
 	Graphics = &graphics;
@@ -66,7 +70,7 @@ void Element_RDMD_create(ELEMENT_CREATE_FUNC_ARGS) {
 		t1++;
 	
 	// Set seed value
-	sim->parts[i].tmp3 = (t1 * 55) % 255 / 255.0f;
+	sim->parts[i].tmp3 = TO_FIXED_E((t1 * 55) % 255 / 255.0f, PT_RDMD);
 }
 
 static int update(UPDATE_FUNC_ARGS) {
@@ -112,9 +116,10 @@ static int update(UPDATE_FUNC_ARGS) {
 }
 
 static int graphics(GRAPHICS_FUNC_ARGS) {
-	*colr *= 0.8 + 0.2 * cpart->tmp3;
-	*colg *= 0.8 + 0.2 * cpart->tmp3;
-	*colb *= 0.9 + 0.1 * cpart->tmp3;
+	float seed = FROM_FIXED(cpart->tmp3, ren->sim->elements[PT_RDMD].FixedMultiplier);
+	*colr *= 0.8 + 0.2 * seed;
+	*colg *= 0.8 + 0.2 * seed;
+	*colb *= 0.9 + 0.1 * seed;
 
 	return 0;
 }

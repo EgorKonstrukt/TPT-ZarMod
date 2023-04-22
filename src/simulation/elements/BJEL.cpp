@@ -48,7 +48,7 @@ void Element::Element_BJEL() {
 
 static int update(UPDATE_FUNC_ARGS) {
 	// Record max pressure magnitude
-	float max = fabs(sim->pv[y / CELL][x / CELL]);
+	int max = (int)fabs(sim->pv[y / CELL][x / CELL]);
 	if (parts[i].tmp3 < max)
 		parts[i].tmp3 = max;
 	return 0;

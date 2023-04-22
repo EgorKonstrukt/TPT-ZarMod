@@ -86,13 +86,13 @@ int Element_FLSH_update(UPDATE_FUNC_ARGS) {
 	// The randomization is to avoid easily burning meat and creating
 	// a more realistic crystallization effect
 	if (parts[i].temp > 110.0f + 273.15f && RNG::Ref().chance(1, 100))
-		parts[i].tmp3 = parts[i].temp;
+		parts[i].tmp3 = (int)parts[i].temp;
 	if (parts[i].temp > parts[i].tmp3 && (parts[i].temp < 110.0f + 273.15f ||
 			parts[i].temp > 150.0f + 273.15f))
-		parts[i].tmp3 = parts[i].temp;
+		parts[i].tmp3 = (int)parts[i].temp;
 	
 	// Rot if dead and not cooked or frozen
-	if (parts[i].temp > 3.0f + 273.15f && parts[i].tmp3 < 40.0f + 273.15f && parts[i].tmp4 == 2
+	if (parts[i].temp > 3.0f + 273.15f && parts[i].tmp3 < 40 + 273 && parts[i].tmp4 == 2
 			&& RNG::Ref().chance(1, 5000)) {
 		sim->part_change_type(i, x, y, PT_BCTR);
 		parts[i].ctype = 512; // Meat eating gene
@@ -107,7 +107,7 @@ int Element_FLSH_update(UPDATE_FUNC_ARGS) {
 	if (r && TYP(r) != PT_JCB1 && TYP(r) != PT_NTRI && RNG::Ref().chance(1, 10)) {
 		parts[i].tmp4 = 2;
 		if (parts[ID(r)].temp > 273.15f + 110.0f)
-			parts[i].tmp3 = 273.15f + 150.0f;
+			parts[i].tmp3 = 273 + 150;
 	}
 	// Pressure
 	if (fabs(sim->pv[y / CELL][x / CELL]) > 10.0f)
@@ -187,7 +187,7 @@ static int graphics(GRAPHICS_FUNC_ARGS) {
 
 	// Cooking
 	// Well done (Around 70 - 80 C)
-	if (cpart->tmp3 > 273.15f + 40.0f) {
+	if (cpart->tmp3 > 273 + 40) {
 		float percent_fade = std::min(cpart->tmp3 - 273.15f, 80.0f) / 80.0f;
 		percent_fade += ((abs(nx - ny) * (nx + ny) + nx) % 5) / 10.0f; // Noise
 
@@ -201,13 +201,13 @@ static int graphics(GRAPHICS_FUNC_ARGS) {
 		}
 	}
 	// Burnt (Above 110 C)
-	if (cpart->tmp3 > 273.15f + 110.0f) {
+	if (cpart->tmp3 > 273 + 110) {
 		float m = 1.0f - std::min(cpart->tmp3 - 273.15f + 90.0f, 200.0f) / 200.0f;
 		m = 0.2 + 0.8 * m; // Prevent 100% black
 		*colr *= m, *colg *= m, *colb *= m;
 	}
 	// Blue when cold
-	if (cpart->temp < 273 && cpart->tmp3 < 273.15f + 110.0f) {
+	if (cpart->temp < 273 && cpart->tmp3 < 273 + 110) {
 		*colr -= (int)restrict_flt((273-cpart->temp)/5,0,80);
 		*colg += (int)restrict_flt((273-cpart->temp)/4,0,40);
 		*colb += (int)restrict_flt((273-cpart->temp)/1.5,0,100);

@@ -92,8 +92,8 @@ static int update(UPDATE_FUNC_ARGS) {
 	// GOTO For attaching to STKM
 	if (false) {
 		attach_hair_end:
-		parts[i].tmp3 = xdiff;
-		parts[i].tmp4 = ydiff;
+		parts[i].tmp3 = (int)(xdiff + 0.5f);
+		parts[i].tmp4 = (int)(ydiff + 0.5f);
 		parts[i].tmp2 = 1;
 	}
 

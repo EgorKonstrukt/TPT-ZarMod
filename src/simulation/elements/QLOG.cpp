@@ -170,10 +170,10 @@ static int update(UPDATE_FUNC_ARGS) {
 				auto& tmp3 = parts[i].tmp3;
 				auto& tmp4 = parts[i].tmp4;
 				int to4 = shift - 2;
-				if ((to4 ? tmp4 : tmp3) == -1 || parts[(int)(to4 ? tmp4 : tmp3)].type != PT_QLOG ||
-						parts[i].ctype != parts[(int)(to4 ? tmp4 : tmp3)].ctype ||
-						parts[i].tmp != parts[(int)(to4 ? tmp4 : tmp3)].tmp ||
-						parts[(int)(to4 ? tmp4 : tmp3)].tmp2 != to4 + 1)
+				if ((to4 ? tmp4 : tmp3) == -1 || parts[to4 ? tmp4 : tmp3].type != PT_QLOG ||
+						parts[i].ctype != parts[to4 ? tmp4 : tmp3].ctype ||
+						parts[i].tmp != parts[to4 ? tmp4 : tmp3].tmp ||
+						parts[to4 ? tmp4 : tmp3].tmp2 != to4 + 1)
 					goto end_logic;
 				IONS.push_back(find_ion(parts, sim->photons, pmap, (to4 ? tmp4 : tmp3)));
 			}

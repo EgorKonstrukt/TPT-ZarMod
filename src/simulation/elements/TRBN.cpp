@@ -1,5 +1,7 @@
 #include "simulation/ElementCommon.h"
 
+#include "simulation/FixedUtils.h"
+
 static int update(UPDATE_FUNC_ARGS);
 static int graphics(GRAPHICS_FUNC_ARGS);
 static void create(ELEMENT_CREATE_FUNC_ARGS);
@@ -42,14 +44,16 @@ void Element::Element_TRBN() {
 	HighTemperature = 273.15f + 2000.0f;
 	HighTemperatureTransition = PT_METL;
 
+	FixedMultiplier = 1000000; // 6
+
 	Update = &update;
 	Graphics = &graphics;
 	Create = &create;
 }
 
 static void create(ELEMENT_CREATE_FUNC_ARGS) {
-	sim->parts[i].tmp3 = 0.3f;
-	sim->parts[i].tmp4 = 1.0f;
+	sim->parts[i].tmp3 = TO_FIXED_E(0.3f, PT_TRBN);
+	sim->parts[i].tmp4 = TO_FIXED_E(1.0f, PT_TRBN);
 }
 
 static int update(UPDATE_FUNC_ARGS) {
@@ -59,7 +63,7 @@ static int update(UPDATE_FUNC_ARGS) {
 	float air_speed = sqrtf(vx * vx + vy * vy);
 
 	int rx, ry, r;
-	bool fastpart = air_speed > sim->parts[i].tmp3;
+	bool fastpart = air_speed > FROM_FIXED_E(sim->parts[i].tmp3, PT_TRBN);
 	bool already_animate = false;
 	for (rx = -1; rx <= 1; ++rx)
 	for (ry = -1; ry <= 1; ++ry)
@@ -68,7 +72,7 @@ static int update(UPDATE_FUNC_ARGS) {
 			if (!r) continue;
 
 			float absv = sqrtf(parts[ID(r)].vx * parts[ID(r)].vx + parts[ID(r)].vy * parts[ID(r)].vy);
-			if (absv > sim->parts[i].tmp4)
+			if (absv > FROM_FIXED_E(sim->parts[i].tmp4, PT_TRBN))
 				fastpart = true;
 
 			if (fastpart && !already_animate) {

@@ -2,6 +2,8 @@
 #include "simulation/vehicles/vehicle.h"
 #include "simulation/vehicles/cybertruck.h"
 
+#include "simulation/FixedUtils.h"
+
 static int update(UPDATE_FUNC_ARGS);
 static int graphics(GRAPHICS_FUNC_ARGS);
 void Element_CYTK_changeType(ELEMENT_CHANGETYPE_FUNC_ARGS);
@@ -46,6 +48,8 @@ void Element::Element_CYTK() {
 	HighTemperature = ITH;
 	HighTemperatureTransition = NT;
 
+	FixedMultiplier = 100000000; // 8
+
 	Update = &update;
 	Graphics = &graphics;
 	ChangeType = &Element_CYTK_changeType;
@@ -80,7 +84,7 @@ bool Element_CYTK_attempt_move(int x, int y, Simulation *sim, Particle *parts, i
 
 	// x, y are initially relative offsets when the vehicle is flat. Rotate and convert
 	// to an absolute x y coordinate
-	rotate(x, y, parts[i].tmp3);
+	rotate(x, y, FROM_FIXED_E(parts[i].tmp3, PT_CYTK));
 	x += parts[i].x;
 	y += parts[i].y;
 
@@ -192,13 +196,14 @@ void Element_CYTK_initial_collision(Simulation *sim, Particle *parts, int i, con
 	bool tbc = Element_CYTK_attempt_move(0, -v.height / 2, sim, parts, i, v);
 	has_collision = pbl || pbr || pbc || tbl || tbr || tbc;
 
+	float angle = FROM_FIXED_E(parts[i].tmp3, parts[i].type);
 	// Match terrain rotation
 	if (pbl ^ pbr && !pbc) {
-		parts[i].tmp3 += pbl ? v.rotation_speed : -v.rotation_speed;
+		angle += pbl ? v.rotation_speed : -v.rotation_speed;
 		parts[i].y -= 0.5;
 	}
 	if (tbl ^ tbr && !tbc) {
-		parts[i].tmp3 += tbl ? v.rotation_speed : -v.rotation_speed;
+		angle += tbl ? v.rotation_speed : -v.rotation_speed;
 		parts[i].y += 0.5;
 	}
 
@@ -218,11 +223,12 @@ void Element_CYTK_initial_collision(Simulation *sim, Particle *parts, int i, con
 		}
 
 		if (target_angle == -1000.0f) {}
-		else if (parts[i].tmp3 > target_angle)
-			parts[i].tmp3 -= v.rotation_speed;
+		else if (angle > target_angle)
+			angle -= v.rotation_speed;
 		else
-			parts[i].tmp3 += v.rotation_speed;
+			angle += v.rotation_speed;
 	}
+	parts[i].tmp3 = TO_FIXED_E(angle, parts[i].type);
 
 	// If sim stkm or stkm2 exists then stop allowing control to this car
 	if (parts[i].tmp2 == 1 && sim->player.spwn)
@@ -331,14 +337,15 @@ void Element_CYTK_changeType(ELEMENT_CHANGETYPE_FUNC_ARGS) {
 	if (to == PT_NONE && sim->parts[i].life <= 0) {
 		// Upon death, turn into a cybertruck shaped pile of BGLA, BRMT and BREC
 		int j, t;
+		float angle = FROM_FIXED_E(sim->parts[i].tmp3, PT_CYTK);
 		for (auto px = CYBERTRUCK_PIXELS.begin(); px != CYBERTRUCK_PIXELS.end(); ++px) {
 			t = RNG::Ref().between(0, 100);
 			if (t < 20)
-				j = Element_CYTK_create_part(sim, px->x, px->y, PT_BGLA, sim->parts[i].tmp3, sim->parts, i);
+				j = Element_CYTK_create_part(sim, px->x, px->y, PT_BGLA, angle, sim->parts, i);
 			else if (t < 70)
-				j = Element_CYTK_create_part(sim, px->x, px->y, PT_BRMT, sim->parts[i].tmp3, sim->parts, i);
+				j = Element_CYTK_create_part(sim, px->x, px->y, PT_BRMT, angle, sim->parts, i);
 			else
-				j = Element_CYTK_create_part(sim, px->x, px->y, PT_BREC, sim->parts[i].tmp3, sim->parts, i);
+				j = Element_CYTK_create_part(sim, px->x, px->y, PT_BREC, angle, sim->parts, i);
 			if (j > -1) {
 				sim->parts[j].dcolour = 0xAF000000 | PIXRGB(px->r, px->g, px->b);
 				sim->parts[j].vx = sim->parts[i].vx;
@@ -371,6 +378,7 @@ static int update(UPDATE_FUNC_ARGS) {
 	// We only check collisions with 6 points on the rectangle that
 	// bounds the cybertruck
 	float ovx = parts[i].vx, ovy = parts[i].vy;
+	float angle = FROM_FIXED_E(parts[i].tmp3, PT_CYTK);
 	bool has_collision;
 	Element_CYTK_initial_collision(sim, parts, i, Cybertruck, has_collision);
 
@@ -394,15 +402,15 @@ static int update(UPDATE_FUNC_ARGS) {
 	// If life <= 50 spawn sparks (EMBR)
 	if (parts[i].life <= 50) {
 		if (RNG::Ref().chance(1, 50))
-			Element_CYTK_create_part(sim, Cybertruck.width * 0.4f, -Cybertruck.height / 2, PT_EMBR, parts[i].tmp3, parts, i);
+			Element_CYTK_create_part(sim, Cybertruck.width * 0.4f, -Cybertruck.height / 2, PT_EMBR, angle, parts, i);
 		if (RNG::Ref().chance(1, 50))
-			Element_CYTK_create_part(sim, -Cybertruck.width * 0.4f, -Cybertruck.height / 2, PT_EMBR, parts[i].tmp3, parts, i);
+			Element_CYTK_create_part(sim, -Cybertruck.width * 0.4f, -Cybertruck.height / 2, PT_EMBR, angle, parts, i);
 		if (RNG::Ref().chance(1, 50))
-			Element_CYTK_create_part(sim, 0, -Cybertruck.height / 2, PT_EMBR, parts[i].tmp3, parts, i);
+			Element_CYTK_create_part(sim, 0, -Cybertruck.height / 2, PT_EMBR, angle, parts, i);
 	}
 	// If life <= 25 spawn fire damage
 	if (parts[i].life <= 25 && RNG::Ref().chance(1, 30)) {
-		Element_CYTK_create_part(sim, -Cybertruck.width * 0.4f, -Cybertruck.height / 2, PT_FIRE, parts[i].tmp3, parts, i);
+		Element_CYTK_create_part(sim, -Cybertruck.width * 0.4f, -Cybertruck.height / 2, PT_FIRE, angle, parts, i);
 	}
 
 	// Player controls
@@ -432,14 +440,14 @@ static int update(UPDATE_FUNC_ARGS) {
 		if (has_collision || parts[i].tmp == 1) { // Accelerating only can be done on ground or if rocket
 			float ax = has_collision ? -Cybertruck.acceleration : -Cybertruck.fly_acceleration / 8.0f, ay = 0.0f;
 			if (cmd == LEFT) { // Left
-				rotate(ax, ay, parts[i].tmp3);
+				rotate(ax, ay, angle);
 				parts[i].vx += ax, parts[i].vy += ay;
 				parts[i].tmp4 = 0; // Set face direction
 				parts[i].y -= 0.5;
 			}
 			else if (cmd == RIGHT) { // Right
 				ax *= -1;
-				rotate(ax, ay, parts[i].tmp3);
+				rotate(ax, ay, angle);
 				parts[i].vx += ax, parts[i].vy += ay;
 				parts[i].tmp4 = 1; // Set face direction
 				parts[i].y -= 0.5;
@@ -452,11 +460,11 @@ static int update(UPDATE_FUNC_ARGS) {
 		else if (cmd2 == DOWN) { // Fly or shoot (down)
 			if (parts[i].tmp == 1) { // Rocket
 				float ax = 0.0f, ay = -Cybertruck.fly_acceleration / 4.0f;
-				rotate(ax, ay, parts[i].tmp3);
+				rotate(ax, ay, angle);
 				parts[i].vx += ax, parts[i].vy += ay;
 
-				int j1 = Element_CYTK_create_part(sim, Cybertruck.width * 0.4f, Cybertruck.height / 2, PT_PLSM, parts[i].tmp3, parts, i);
-				int j2 = Element_CYTK_create_part(sim, -Cybertruck.width * 0.4f, Cybertruck.height / 2, PT_PLSM, parts[i].tmp3, parts, i);
+				int j1 = Element_CYTK_create_part(sim, Cybertruck.width * 0.4f, Cybertruck.height / 2, PT_PLSM, angle, parts, i);
+				int j2 = Element_CYTK_create_part(sim, -Cybertruck.width * 0.4f, Cybertruck.height / 2, PT_PLSM, angle, parts, i);
 				if (j1 > -1 && j2 > -1) {
 					parts[j1].temp = parts[j2].temp = 400.0f;
 					parts[j1].life = RNG::Ref().between(0, 100) + 50;
@@ -464,21 +472,21 @@ static int update(UPDATE_FUNC_ARGS) {
 				}
 			}
 			else if (parts[i].tmp == 2) { // Flamethrower
-				int j = Element_CYTK_create_part(sim, -Cybertruck.width * 0.4f, -Cybertruck.height / 2, PT_BCOL, parts[i].tmp3, parts, i);
+				int j = Element_CYTK_create_part(sim, -Cybertruck.width * 0.4f, -Cybertruck.height / 2, PT_BCOL, angle, parts, i);
 				if (j > -1) {
 					parts[j].life = RNG::Ref().between(0, 100) + 50;
 					parts[j].vx = parts[i].tmp4 ? 15 : -15;
 					parts[j].vy = -(RNG::Ref().between(0, 3) + 3);
-					rotate(parts[j].vx, parts[j].vy, parts[i].tmp3);
+					rotate(parts[j].vx, parts[j].vy, angle);
 				}
 			}
 			else if (parts[i].tmp == 3 && sim->timer % 50 == 0) { // BOMB
-				int j = Element_CYTK_create_part(sim, -Cybertruck.width * 0.4f, -Cybertruck.height / 2, PT_BOMB, parts[i].tmp3, parts, i);
+				int j = Element_CYTK_create_part(sim, -Cybertruck.width * 0.4f, -Cybertruck.height / 2, PT_BOMB, angle, parts, i);
 				if (j > -1) {
 					parts[j].life = RNG::Ref().between(0, 100) + 50;
 					parts[j].vx = parts[i].tmp4 ? 10 : -10;
 					parts[j].vy = -(RNG::Ref().between(0, 3) + 3);
-					rotate(parts[j].vx, parts[j].vy, parts[i].tmp3);
+					rotate(parts[j].vx, parts[j].vy, angle);
 				}
 			}
 		}
@@ -490,6 +498,6 @@ static int update(UPDATE_FUNC_ARGS) {
 
 static int graphics(GRAPHICS_FUNC_ARGS) {
 	*cola = 0;
-	draw_cybertruck(ren, cpart, cpart->tmp3);
+	draw_cybertruck(ren, cpart, FROM_FIXED(cpart->tmp3, ren->sim->elements[PT_CYTK].FixedMultiplier));
 	return 0;
 }

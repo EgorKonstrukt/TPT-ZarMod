@@ -128,9 +128,9 @@ static int update(UPDATE_FUNC_ARGS) {
 
 static int graphics(GRAPHICS_FUNC_ARGS) {
 	if (cpart->tmp4) {
-		*colr = PIXR((int)cpart->tmp4);
-		*colg = PIXG((int)cpart->tmp4);
-		*colb = PIXB((int)cpart->tmp4);
+		*colr = PIXR(cpart->tmp4);
+		*colg = PIXG(cpart->tmp4);
+		*colb = PIXB(cpart->tmp4);
 	}
 	if (cpart->tmp3) {
 		*colr *= 0.5f;

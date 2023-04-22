@@ -59,7 +59,7 @@ static int update(UPDATE_FUNC_ARGS) {
 	 * tmp   - graphics
 	 */
 	if (parts[i].temp > parts[i].tmp3)
-		parts[i].tmp3 = parts[i].temp;
+		parts[i].tmp3 = (int)parts[i].temp;
 
 	if (parts[i].temp > 100.0f + 273.15f && parts[i].life > 0) {
 		for (int rx = -1; rx <= 1; ++rx)

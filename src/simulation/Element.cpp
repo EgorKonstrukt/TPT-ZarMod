@@ -43,6 +43,7 @@ Element::Element():
 	HighTemperatureTransition(NT),
 
 	FoodValue(0),
+	FixedMultiplier(0),
 
 	Update(nullptr),
 	Graphics(&Element::defaultGraphics),
@@ -91,7 +92,8 @@ std::vector<StructProperty> const &Element::GetProperties()
 		{ "LowTemperatureTransition",  StructProperty::TransitionType,  offsetof(Element, LowTemperatureTransition ) },
 		{ "HighTemperature",           StructProperty::Float,    offsetof(Element, HighTemperature          ) },
 		{ "HighTemperatureTransition", StructProperty::TransitionType,  offsetof(Element, HighTemperatureTransition) },
-		{ "FoodValue", 				   StructProperty::Integer,  offsetof(Element, FoodValue) }
+		{ "FoodValue",                 StructProperty::Integer,  offsetof(Element, FoodValue                ) },
+		{ "FixedMultiplier",           StructProperty::UInteger, offsetof(Element, FixedMultiplier          ) }
 	};
 	return properties;
 }

@@ -1,6 +1,8 @@
 #include "simulation/vehicles/vehicle.h"
 #include "simulation/vehicles/gunship.h"
 
+#include "simulation/FixedUtils.h"
+
 Vehicle Gunship = VehicleBuilder()
     .SetSize(70, 30)
     .SetGroundAccel(0.05f)
@@ -12,7 +14,8 @@ Vehicle Gunship = VehicleBuilder()
     .Build();
 
 void draw_gunship(Renderer *ren, Particle *cpart, float vx, float vy) {
-    draw_px(GUNSHIP_BASE, ren, cpart, cpart->tmp3);
+    float angle = FROM_FIXED(cpart->tmp3, ren->sim->elements[PT_GNSH].FixedMultiplier);
+    draw_px(GUNSHIP_BASE, ren, cpart, angle);
 
     int t1x, t1y, t2x, t2y;
     float tangle = (fabs(vx) > 0.2f || fabs(vy) > 0.2f) ? atan2(vy, vx) : PI / 2;
@@ -21,12 +24,12 @@ void draw_gunship(Renderer *ren, Particle *cpart, float vx, float vy) {
 
     t1x = -Gunship.width * 0.3f * (cpart->tmp4 ? -1 : 1);
     t1y = Gunship.height * 0.4f;
-    rotate(t1x, t1y, cpart->tmp3);
+    rotate(t1x, t1y, angle);
     draw_px_raw(THRUSTER_FRONT, ren, cpart, cpart->x + t1x, cpart->y + t1y, cpart->tmp4, tangle);
 
     t2x = Gunship.width * 0.4f * (cpart->tmp4 ? -1 : 1);
     t2y = -Gunship.height * 0.3f;
-    rotate(t2x, t2y, cpart->tmp3);
+    rotate(t2x, t2y, angle);
     draw_px_raw(THRUSTER_BACK, ren, cpart, cpart->x + t2x, cpart->y + t2y, cpart->tmp4, tangle);
 }
 
