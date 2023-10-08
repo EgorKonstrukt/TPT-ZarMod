@@ -47,6 +47,7 @@ class StressField;
 class Simulation
 {
 public:
+
 	Gravity * grav;
 	Air * air;
 	EMField * emfield;

@@ -31,15 +31,8 @@
 #include "gui/game/GameModel.h"
 #include "gui/interface/Engine.h"
 
-#include "simulation/Simulation.h"
-#include "simulation/Gravity.h"
-#include "simulation/SimulationData.h"
-#include "simulation/ElementCommon.h"
-
 #include "music/music.h"
 
-#include "graphics/Graphics.h"
-#include "graphics/Renderer.h"
 #include "gui/interface/Keys.h"
 
 std::map<ByteString, StructProperty> legacyPropNames;

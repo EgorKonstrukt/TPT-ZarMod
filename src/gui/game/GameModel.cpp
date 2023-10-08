@@ -1177,7 +1177,7 @@ void GameModel::SetNewtonianGravity(bool newtonainGravity)
     UpdateQuickOptions();
 }
 
-bool GameModel::GetNewtonianGravity()
+bool GameModel::GetNewtonianGrvity()
 {
     return sim->grav->IsEnabled();
 }

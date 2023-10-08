@@ -24,7 +24,6 @@
 #include "simulation/stress/stress.h"
 #include "simulation/ElementClasses.h"
 
-
 #ifdef LUACONSOLE
 #include "lua/LuaScriptInterface.h"
 #include "lua/LuaScriptHelper.h"

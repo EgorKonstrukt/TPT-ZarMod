@@ -223,7 +223,7 @@ public:
 	bool GetAHeatEnable();
 	void ResetAHeat();
 	void SetNewtonianGravity(bool newtonainGravity);
-	bool GetNewtonianGravity();
+	bool GetNewtonianGrvity();
 	void ShowGravityGrid(bool showGrid);
 	bool GetGravityGrid();
 

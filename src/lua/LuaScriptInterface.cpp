@@ -442,7 +442,6 @@ tpt.partsdata = nil");
 	initLegacyProps();
 
 	ui::Engine::Ref().LastTick(Platform::GetTime());
-
 	if (luaL_loadbuffer(l, (const char *)eventcompat_lua, eventcompat_lua_size, "@[built-in eventcompat.lua]") || lua_pcall(l, 0, 0, 0))
 	{
 		throw std::runtime_error(ByteString("failed to load built-in eventcompat: ") + tpt_lua_toByteString(l, -1));

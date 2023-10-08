@@ -94,7 +94,8 @@ std::vector<wall_type> LoadWalls()
 
 std::vector<menu_section> LoadMenus()
 {
-	return std::vector<menu_section>{
+	return
+	std::vector<menu_section>{
 		// Column 2 (right)
 		{0xE041, String("Walls"), 0, 1},
 		{0xE042, String("Electronics"), 0, 1},
@@ -118,7 +119,8 @@ std::vector<menu_section> LoadMenus()
 
 		// Column 1 (left).
 		{0xE064, String("Decoration tools"), 0, 1},
-		{0xE080, String("Cracker!"), 0, 0}};
+		{0xE080, String("Cracker!"), 0, 0},
+	};
 }
 
 std::vector<unsigned int> LoadLatent()

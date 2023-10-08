@@ -16,6 +16,7 @@ OptionsController::OptionsController(GameModel * gModel_, bool modOption, std::f
 		reinterpret_cast<OptionsView*>(new VanillaOptionsView());
 	model = new OptionsModel(gModel);
 	model->AddObserver(view);
+
 	view->AttachController(this);
 }
 

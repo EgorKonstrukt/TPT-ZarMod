@@ -52,7 +52,6 @@ class VanillaOptionsView: public OptionsView
 	ui::Checkbox * mouseClickRequired;
 	ui::Checkbox * includePressure;
 	ui::Checkbox * perfectCirclePressure;
-
 	ui::ScrollPanel * scrollPanel;
 	float customGravityX, customGravityY;
 	void UpdateAmbientAirTempPreview(float airTemp, bool isValid);

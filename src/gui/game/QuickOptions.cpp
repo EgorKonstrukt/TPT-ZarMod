@@ -60,11 +60,11 @@ QuickOption("N", "Newtonian Gravity \bg(n)", m, Toggle)
 }
 bool NGravityOption::GetToggle()
 {
-	return m->GetNewtonianGravity();
+	return m->GetNewtonianGrvity();
 }
 void NGravityOption::perform()
 {
-	m->SetNewtonianGravity(!m->GetNewtonianGravity());
+	m->SetNewtonianGravity(!m->GetNewtonianGrvity());
 }
 
 

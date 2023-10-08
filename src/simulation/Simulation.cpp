@@ -109,7 +109,6 @@ int Simulation::Load(const GameSave * originalSave, bool includePressure, int fu
 
 	int r;
 	bool doFullScan = false;
-
 	for (int n = 0; n < NPART && n < save->particlesCount; n++)
 	{
 		Particle *tempPart = &save->particles[n];
@@ -294,11 +293,9 @@ int Simulation::Load(const GameSave * originalSave, bool includePressure, int fu
 					fan = true;
 					parts[i].ctype = 0;
 				}
-
+				fighters[parts[i].tmp].elem = PT_DUST;
 				void Element_FIGH_NewFighter(Simulation *sim, int fighterID, int i, int elem);
 				Element_FIGH_NewFighter(this, parts[i].tmp, i, parts[i].ctype);
-				fighters[parts[i].tmp].elem = PT_DUST;
-				
 				if (fan)
 					fighters[parts[i].tmp].fan = true;
 				for (unsigned int fighNum : save->stkm.rocketBootsFigh)
@@ -1784,6 +1781,7 @@ int Simulation::FloodWalls(int x, int y, int wall, int bm)
 	return 1;
 }
 
+#ifndef RENDERER
 int Simulation::CreateParts(int positionX, int positionY, int c, Brush * cBrush, int flags)
 {
 	if (flags == -1)
@@ -1861,8 +1859,6 @@ int Simulation::CreateParts(int x, int y, int rx, int ry, int c, int flags)
 	return !created;
 }
 
-
-#ifndef RENDERER
 void Simulation::CreateLine(int x1, int y1, int x2, int y2, int c, Brush * cBrush, int flags)
 {
 	int x, y, dx, dy, sy, rx = cBrush->GetRadius().X, ry = cBrush->GetRadius().Y;
@@ -2018,6 +2014,7 @@ void Simulation::CreateLine(int x1, int y1, int x2, int y2, int c)
 	}
 }
 
+#ifndef RENDERER
 void Simulation::CreateBox(int x1, int y1, int x2, int y2, int c, int flags)
 {
 	int i, j;
@@ -2038,7 +2035,6 @@ void Simulation::CreateBox(int x1, int y1, int x2, int y2, int c, int flags)
 			CreateParts(i, j, 0, 0, c, flags);
 }
 
-#ifndef RENDERER
 int Simulation::FloodParts(int x, int y, int fullc, int cm, int flags)
 {
 	int c = TYP(fullc);
@@ -2770,7 +2766,7 @@ int Simulation::eval_move(int pt, int nx, int ny, unsigned *rr)
 	}
 	if (bmap[ny/CELL][nx/CELL])
 	{
-		if (IsWallBlocking(nx, ny, pt)) 
+		if (IsWallBlocking(nx, ny, pt))
 			return 0;
 		if (bmap[ny/CELL][nx/CELL]==WL_EHOLE && !emap[ny/CELL][nx/CELL] && !(elements[pt].Properties&TYPE_SOLID) && !(elements[TYP(r)].Properties&TYPE_SOLID))
 			return 2;
@@ -3026,7 +3022,8 @@ int Simulation::try_move(int i, int x, int y, int nx, int ny)
 		}
 		break;
 	case PT_DEUT:
-		if (parts[i].type == PT_ELEC) {
+		if (parts[i].type == PT_ELEC)
+		{
 			if(parts[ID(r)].life < 6000)
 				parts[ID(r)].life += 1;
 			parts[ID(r)].temp = 0;
@@ -3534,7 +3531,6 @@ bool Simulation::part_change_type(int i, int x, int y, int t)
 		if (ID(photons[y][x]) == i)
 			photons[y][x] = 0;
 	}
-
 	return false;
 }
 
@@ -4513,11 +4509,11 @@ void Simulation::UpdateParticles(int start, int end)
 			// Stress computation
 			stressField->ComputeStress(parts[i].x + 0.5f, parts[i].y + 0.5f);
 
-
 			// particle type change occurred
 			if (s)
 			{
-				if (t == PT_NONE) {
+				if (t == PT_NONE)
+				{
 					kill_part(i);
 					goto killed;
 				}
@@ -4553,6 +4549,7 @@ killed:
 
 			if (!parts[i].vx&&!parts[i].vy)//if its not moving, skip to next particle, movement code it next
 				continue;
+
 			mv = fmaxf(fabsf(parts[i].vx), fabsf(parts[i].vy));
 			if (mv < ISTP)
 			{
@@ -5148,7 +5145,6 @@ void Simulation::RecalcFreeParticles(bool do_life_dec)
 			x = (int)(parts[i].x+0.5f);
 			y = (int)(parts[i].y+0.5f);
 			bool inBounds = false;
-
 			if (x>=0 && y>=0 && x<XRES && y<YRES)
 			{
 				if (elements[t].Properties & TYPE_ENERGY)
@@ -5902,3 +5898,13 @@ float Simulation::remainder_p(float x, float y)
 GameModel* Simulation::getModel() {
 	return model;
 }
+constexpr size_t ce_log2(size_t n)
+{
+	return ((n < 2) ? 1 : 1 + ce_log2(n / 2));
+}
+static_assert(PMAPBITS <= 16, "PMAPBITS is too large");
+// * This will technically fail in some cases where (XRES * YRES) << PMAPBITS would
+//   fit in 31 bits but multiplication is evil and wraps around without you knowing it.
+// * Whoever runs into a problem with this (e.g. with XRES = 612, YRES = 384 and
+//   PMAPBITS = 13) should just remove the check and take responsibility otherwise.
+static_assert(ce_log2(XRES) + ce_log2(YRES) + PMAPBITS <= 31, "not enough space in pmap");

@@ -11,7 +11,7 @@ namespace http
 	{
 		R *request;
 
-	public:
+	protected:
 		RequestMonitor() :
 			request(nullptr)
 		{

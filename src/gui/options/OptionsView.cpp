@@ -577,5 +577,9 @@ void OptionsView::OnTryExit(ExitMethod method) {
 	c->Exit();
 }
 
-OptionsView::~OptionsView() {}
-VanillaOptionsView::~VanillaOptionsView() {}
+
+OptionsView::~OptionsView() {
+}
+
+VanillaOptionsView::~VanillaOptionsView() {
+}

@@ -4,7 +4,8 @@ static int update(UPDATE_FUNC_ARGS);
 static int graphics(GRAPHICS_FUNC_ARGS);
 static void create(ELEMENT_CREATE_FUNC_ARGS);
 
-void Element::Element_PTNM() {
+void Element::Element_PTNM()
+{
 	Identifier = "DEFAULT_PT_PTNM";
 	Name = "PTNM";
 	Colour = PIXPACK(0xD5E0EB);

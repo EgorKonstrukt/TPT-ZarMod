@@ -4,7 +4,6 @@
 
 #include "simulation/SimulationData.h"
 #include "simulation/Simulation.h"
-#include "simulation/ElementCommon.h"
 
 VideoBuffer *DecorationTool::GetIcon(int toolID, int width, int height)
 {
@@ -53,10 +52,9 @@ VideoBuffer *DecorationTool::GetIcon(int toolID, int width, int height)
 	}
 	if (toolID == DECO_CLEAR)
 	{
-		int reverseRed = (Red + 127) % 256;
-		int reverseGreen = (Green + 127) % 256;
-		int reverseBlue = (Blue + 127) % 256;
-
+		int reverseRed = (Red+127)%256;
+		int reverseGreen = (Green+127)%256;
+		int reverseBlue = (Blue+127)%256;
 		for (int y=4; y<12; y++)
 		{
 			newTexture->SetPixel(y+5, y-1, reverseRed, reverseGreen, reverseBlue, 255);

@@ -2,7 +2,6 @@
 #define ELIPSEBRUSH_H_
 
 #include <cmath>
-#include "graphics/Renderer.h"
 #include "Brush.h"
 
 class EllipseBrush: public Brush

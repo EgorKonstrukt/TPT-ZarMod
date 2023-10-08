@@ -40,7 +40,6 @@ subdir('resampler')
 subdir('simulation')
 subdir('tasks')
 
-
 powder_files += common_files
 render_files += common_files
 font_files += common_files

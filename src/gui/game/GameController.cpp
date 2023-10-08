@@ -910,7 +910,7 @@ void GameController::ResetAHeat()
 
 void GameController::ToggleNewtonianGravity()
 {
-	gameModel->SetNewtonianGravity(!gameModel->GetNewtonianGravity());
+	gameModel->SetNewtonianGravity(!gameModel->GetNewtonianGrvity());
 }
 
 void GameController::LoadRenderPreset(int presetNum)
@@ -1608,7 +1608,7 @@ String GameController::ElementResolve(int type, int ctype)
 	{
 		return gameModel->GetSimulation()->ElementResolve(type, ctype);
 	}
-	return String("");
+	return "";
 }
 
 String GameController::BasicParticleInfo(Particle const &sample_part)
@@ -1617,7 +1617,7 @@ String GameController::BasicParticleInfo(Particle const &sample_part)
 	{
 		return gameModel->GetSimulation()->BasicParticleInfo(sample_part);
 	}
-	return String("");
+	return "";
 }
 
 void GameController::ReloadSim()

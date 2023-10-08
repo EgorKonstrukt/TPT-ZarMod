@@ -47,7 +47,7 @@ SaveButton::SaveButton(Point position, Point size, SaveInfo * save_) : SaveButto
 
 		String votes, icon;
 
-		votes = String::Build(save->GetVotesUp() - save->GetVotesDown());
+		votes = String::Build(save->GetVotesUp()-save->GetVotesDown());
 		icon += 0xE03B;
 		for (size_t j = 1; j < votes.length(); j++)
 			icon += 0xE03C;

@@ -48,8 +48,8 @@ namespace ui
 		void Break();
 		void UnBreak();
 
-		void SetDrawingFrequencyLimit(int limit) { drawingFrequencyLimit = limit; }
-		inline int GetDrawingFrequencyLimit() { return drawingFrequencyLimit; }
+		void SetDrawingFrequencyLimit(int limit) {drawingFrequencyLimit = limit;}
+		inline int GetDrawingFrequencyLimit() {return drawingFrequencyLimit;}
 		void SetMaxDrawingFrequencyLimit(int limit) { maxDrawingFrequencyLimit = limit; }
 		inline int GetMaxDrawingFrequencyLimit() { return maxDrawingFrequencyLimit; }
 		void SetFullscreen(bool fullscreen) { Fullscreen = fullscreen; }

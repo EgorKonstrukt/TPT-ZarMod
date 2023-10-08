@@ -496,6 +496,7 @@ void EngineProcess()
 			event.type = 0; //Clear last event
 		}
 		if(engine->Broken()) { engine->UnBreak(); break; }
+
 		engine->Tick();
 
 		int drawcap = ui::Engine::Ref().GetDrawingFrequencyLimit();

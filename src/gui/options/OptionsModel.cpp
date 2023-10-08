@@ -1,4 +1,5 @@
 #include "OptionsModel.h"
+
 #include "OptionsView.h"
 
 #include "simulation/Simulation.h"
