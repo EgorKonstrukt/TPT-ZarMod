@@ -93,3 +93,12 @@ $env:ZARMOD_THREADS='4'; $env:ZARMOD_SIMD='8'; .\build\powder.exe
 * ELEC/SPRK use thread-local FastRng.
 * flood_prop bitmap thread-local reused (no malloc per spark).
 * CIRCUITS::update_all_circuits parallel over circuits, deletion serial.
+
+## Computer FPS (713+ @52k)
+
+* Parallel threshold 512 (grids single, no overhead at 700+ FPS).
+* Air active-skip: scalar early-exit on max(|vx|,|vy|,|pv|,|fvx|,|fvy|) and max(|hv-ambient|) — skips 3x3 kernel+advection when settled.
+* Air coupling: skip redundant vx/vy writes (avoids MT cache bouncing on 14k air grid for static WIRE/METL).
+* Recalc/render prefetch parts[i+8].
+* Renderer range + draw_air/zones row-parallel.
+* Bench 3.31x, powder threads=12 AVX512.

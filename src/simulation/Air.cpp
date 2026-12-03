@@ -8,6 +8,7 @@
 #include "common/tpt-rand.h"
 #include "common/ZarPerf/Parallel.h"
 #include "common/ZarPerf/SimdKernels.h"
+#include "common/ZarPerf/FastRng.h"
 
 /*float kernel[9];
 
@@ -57,6 +58,33 @@ void Air::update_airh(void)
 {
 	int x, y, i, j;
 	float odh, dh, dx, dy, f, tx, ty;
+	// ZarMod: skip ambient-heat update when settled (computer/electronics saves).
+	// hv==ambient && vx/vy~0 -> 3x3 kernel + advection is no-op.
+	{
+		const float eps = 1e-3f;
+		bool active = false;
+		const int N = (XRES/CELL)*(YRES/CELL);
+		const float *hv_ptr = &hv[0][0];
+		const float *vx_ptr = &vx[0][0];
+		const float *vy_ptr = &vy[0][0];
+		for (int k = 0; k < N; k += 8)
+		{
+			ZarPerf::Prefetch(hv_ptr + k + 64);
+			for (int o = 0; o < 8 && k+o < N; ++o)
+			{
+				float dhv = hv_ptr[k+o] - ambientAirTemp;
+				if (dhv < 0) dhv = -dhv;
+				if (dhv > eps) { active = true; break; }
+				float avx = vx_ptr[k+o]; if (avx < 0) avx = -avx;
+				if (avx > eps) { active = true; break; }
+				float avy = vy_ptr[k+o]; if (avy < 0) avy = -avy;
+				if (avy > eps) { active = true; break; }
+			}
+			if (active) break;
+		}
+		if (!active)
+			return;
+	}
 	ZarPerf::ParallelFor(0, YRES/CELL, [&](int i) //reduces pressure/velocity on the edges every frame
 	{
 		hv[i][0] = ambientAirTemp;
@@ -151,6 +179,45 @@ void Air::update_airh(void)
 void Air::update_air(void)
 {
 	int x = 0, y = 0, i = 0, j = 0;
+	// ZarMod: skip air update when settled (no pressure/velocity/fan).
+	if (airMode != 4)
+	{
+		const float eps = 1e-4f;
+		bool active = false;
+		const int N = (XRES/CELL)*(YRES/CELL);
+		const float *vx_ptr = &vx[0][0];
+		const float *vy_ptr = &vy[0][0];
+		const float *pv_ptr = &pv[0][0];
+		for (int k = 0; k < N; k += 8)
+		{
+			ZarPerf::Prefetch(vx_ptr + k + 64);
+			for (int o = 0; o < 8 && k+o < N; ++o)
+			{
+				float a = vx_ptr[k+o]; if (a < 0) a = -a;
+				if (a > eps) { active = true; break; }
+				a = vy_ptr[k+o]; if (a < 0) a = -a;
+				if (a > eps) { active = true; break; }
+				a = pv_ptr[k+o]; if (a < 0) a = -a;
+				if (a > eps) { active = true; break; }
+			}
+			if (active) break;
+		}
+		if (!active)
+		{
+			// Still need fan check: fvx/fvy are zero unless fans present.
+			const float *fx_ptr = &fvx[0][0];
+			const float *fy_ptr = &fvy[0][0];
+			for (int k = 0; k < N; ++k)
+			{
+				float a = fx_ptr[k]; if (a < 0) a = -a;
+				if (a > eps) { active = true; break; }
+				a = fy_ptr[k]; if (a < 0) a = -a;
+				if (a > eps) { active = true; break; }
+			}
+		}
+		if (!active)
+			return;
+	}
 	float dp = 0.0f, dx = 0.0f, dy = 0.0f, f = 0.0f, tx = 0.0f, ty = 0.0f;
 	const float advDistanceMult = 0.7f;
 	float stepX, stepY;

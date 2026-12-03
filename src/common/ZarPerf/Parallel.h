@@ -15,9 +15,9 @@ inline void ParallelFor(Index begin, Index end, Func &&func)
         return;
     std::size_t total = static_cast<std::size_t>(end - begin);
     std::size_t threads = GetGlobalThreadCount();
-    // Small workloads run inline to avoid overhead.
-    // Threshold 32 allows air grid (96 rows) and small particle chunks to parallelize.
-    if (threads <= 1 || total < 32)
+    // Small workloads run inline to avoid ThreadPool overhead (critical at 700+ FPS).
+    // Grids (96/153 rows) stay single-threaded; particles/renderer use own 4096 thresholds via GlobalPool directly.
+    if (threads <= 1 || total < 512)
     {
         for (Index i = begin; i < end; ++i)
             func(i);

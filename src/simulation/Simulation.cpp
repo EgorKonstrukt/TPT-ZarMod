@@ -3967,9 +3967,15 @@ void Simulation::UpdateParticles(int start, int end, bool skipPre)
 			if (bmap[y/CELL][x/CELL]==WL_DETECT && emap[y/CELL][x/CELL]<8)
 				set_emap(x/CELL, y/CELL);
 
-			//adding to velocity from the particle's velocity
-			vx[y/CELL][x/CELL] = vx[y/CELL][x/CELL]*elements[t].AirLoss + elements[t].AirDrag*parts[i].vx;
-			vy[y/CELL][x/CELL] = vy[y/CELL][x/CELL]*elements[t].AirLoss + elements[t].AirDrag*parts[i].vy;
+			//adding to velocity from the particle's velocity (ZarMod: skip redundant writes to avoid MT cache bouncing on air grid)
+			{
+				float curVx = vx[y/CELL][x/CELL];
+				float curVy = vy[y/CELL][x/CELL];
+				float nvx = curVx*elements[t].AirLoss + elements[t].AirDrag*parts[i].vx;
+				float nvy = curVy*elements[t].AirLoss + elements[t].AirDrag*parts[i].vy;
+				if (nvx != curVx) vx[y/CELL][x/CELL] = nvx;
+				if (nvy != curVy) vy[y/CELL][x/CELL] = nvy;
+			}
 
 			if (elements[t].HotAir)
 			{
@@ -5176,6 +5182,7 @@ void Simulation::RecalcFreeParticles(bool do_life_dec)
 	//the particle loop that resets the pmap/photon maps every frame, to update them.
 	for (int i = 0; i <= parts_lastActiveIndex; i++)
 	{
+		ZarPerf::Prefetch(&parts[i+8]);
 		if (parts[i].type)
 		{
 			t = parts[i].type;

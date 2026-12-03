@@ -13,6 +13,7 @@
 #include "common/tpt-compat.h"
 #include "common/ZarPerf/Parallel.h"
 #include "common/ZarPerf/SimdKernels.h"
+#include "common/ZarPerf/FastRng.h"
 
 #include "gui/game/RenderPreset.h"
 #include "gui/game/GameModel.h"
@@ -726,6 +727,7 @@ void Renderer::render_parts_range(int start, int end)
 	if (end > sim->parts_lastActiveIndex)
 		end = sim->parts_lastActiveIndex;
 	for (i = start; i <= end; i++) {
+		ZarPerf::Prefetch(&sim->parts[i+8]);
 		if (sim->parts[i].type && sim->parts[i].type >= 0 && sim->parts[i].type < PT_NUM) {
 			t = sim->parts[i].type;
 
