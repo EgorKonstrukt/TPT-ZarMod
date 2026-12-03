@@ -8,6 +8,7 @@
 #include <set>
 #include <array>
 #include <mutex>
+#include <atomic>
 
 #include "Particle.h"
 #include "Stickman.h"
@@ -70,10 +71,10 @@ public:
 	int debug_currentParticle;
 	int debug_mostRecentlyUpdated = -1; // -1 when between full update loops
 	int parts_lastActiveIndex;
-	int pfree;
+	std::atomic<int> pfree;
 	int NUM_PARTS;
 	bool elementRecount;
-	int elementCount[PT_NUM];
+	std::atomic<int> elementCount[PT_NUM];
 	int ISWIRE;
 	bool force_stacking_check;
 	int emp_decor;
@@ -199,7 +200,9 @@ public:
 	void UpdateParticles(int start, int end, bool skipPre = false); // range inclusive on both ends
 	void UpdateParticlesMT(int start, int end); // pre + parallel ranges
 	void UpdateParticlesPre(); // moving solids + density + stress + circuits
-	std::mutex allocMutex; // protects pfree freelist, vehicles, create/kill
+	std::mutex allocMutex; // protects vehicles vector only (freelist is lock-free, elementCount atomic)
+	int alloc_particle_index(); // lock-free pop from pfree stack, -1 if empty
+	void free_particle_index(int i); // lock-free push to pfree stack
 	void SimulateGoL();
 	void RecalcFreeParticles(bool do_life_dec);
 	void CheckStacking();

@@ -1,8 +1,10 @@
 #include "simulation/circuits/circuits.h"
 #include "simulation/ElementCommon.h"
+#include "common/ZarPerf/Parallel.h"
 
 #include <iomanip>
 #include <iostream>
+#include <mutex>
 
 Circuit * circuit_map[NPART];
 std::vector<Circuit *> all_circuits;
@@ -33,19 +35,45 @@ void CIRCUITS::delete_circuit(int i) {
 }
 
 void CIRCUITS::update_all_circuits() {
-    for (int i = all_circuits.size() - 1; i >= 0; i--) {
-        Circuit * c = all_circuits[i];
-        if (c->should_recalc()) {
-            c->reset();
-            c->generate();
+    int n = (int)all_circuits.size();
+    if (n == 0)
+        return;
+    // ZarMod: parallel solve/update (each circuit is disjoint). Deletion stays serial.
+    if (ZarPerf::GetGlobalThreadCount() > 1 && n >= 4)
+    {
+        ZarPerf::ParallelFor(0, n, [&](int i) {
+            Circuit * c = all_circuits[i];
+            if (c->should_recalc()) {
+                c->reset();
+                c->generate();
+            }
+            if (!c->branch_cache_size())
+                return;
+            c->reset_effective_resistances();
+            c->solve();
+            c->update_sim();
+        });
+        for (int i = n - 1; i >= 0; i--) {
+            if (!all_circuits[i]->branch_cache_size())
+                delete_circuit(i);
         }
-        if (!c->branch_cache_size()) {
-            delete_circuit(i);
-            continue;
+    }
+    else
+    {
+        for (int i = all_circuits.size() - 1; i >= 0; i--) {
+            Circuit * c = all_circuits[i];
+            if (c->should_recalc()) {
+                c->reset();
+                c->generate();
+            }
+            if (!c->branch_cache_size()) {
+                delete_circuit(i);
+                continue;
+            }
+            c->reset_effective_resistances();
+            c->solve();
+            c->update_sim();
         }
-        c->reset_effective_resistances();
-        c->solve();
-        c->update_sim();
     }
 }
 

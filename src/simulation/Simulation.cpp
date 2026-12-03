@@ -730,8 +730,11 @@ int Simulation::flood_prop(int x, int y, size_t propoffset, PropertyValue propva
 	if (!r)
 		return 0;
 	int parttype = TYP(r);
-	char * bitmap = (char*)malloc(XRES*YRES); //Bitmap for checking
-	if (!bitmap) return -1;
+	// ZarMod: thread-local bitmap avoids malloc/free heap contention in MT (was malloc 235k per call).
+	thread_local static std::vector<char> floodBitmap;
+	if (floodBitmap.size() != (size_t)(XRES*YRES))
+		floodBitmap.resize(XRES*YRES);
+	char * bitmap = floodBitmap.data();
 	memset(bitmap, 0, XRES*YRES);
 	try
 	{
@@ -795,10 +798,8 @@ int Simulation::flood_prop(int x, int y, size_t propoffset, PropertyValue propva
 	catch (std::exception& e)
 	{
 		std::cerr << e.what() << std::endl;
-		free(bitmap);
 		return -1;
 	}
-	free(bitmap);
 	return did_something;
 }
 
@@ -3418,9 +3419,28 @@ int Simulation::get_normal_interp(int pt, float x0, float y0, float dx, float dy
 	return get_normal(pt, x, y, dx, dy, nx, ny);
 }
 
+int Simulation::alloc_particle_index()
+{
+	int old = pfree.load(std::memory_order_relaxed);
+	while (old != -1)
+	{
+		int nxt = parts[old].life;
+		if (pfree.compare_exchange_weak(old, nxt, std::memory_order_acq_rel, std::memory_order_relaxed))
+			return old;
+	}
+	return -1;
+}
+
+void Simulation::free_particle_index(int i)
+{
+	int old = pfree.load(std::memory_order_relaxed);
+	do {
+		parts[i].life = old;
+	} while (!pfree.compare_exchange_weak(old, i, std::memory_order_acq_rel, std::memory_order_relaxed));
+}
+
 void Simulation::kill_part(int i, bool ignore_iwall)//kills particle number i
 {
-	std::lock_guard<std::mutex> allocLock(allocMutex);
 	if (i < 0 || i >= NPART)
 		return;
 	
@@ -3466,6 +3486,7 @@ void Simulation::kill_part(int i, bool ignore_iwall)//kills particle number i
 	}
 
 	if (elements[t].Properties & PROP_VEHICLE) {
+		std::lock_guard<std::mutex> lock(allocMutex);
 		// Reset flags to mark occupied
 		if (parts[i].tmp2 == 1)
 			vehicle_p1 = -1;
@@ -3478,13 +3499,12 @@ void Simulation::kill_part(int i, bool ignore_iwall)//kills particle number i
 			vehicles.erase(pos);
 	}
 
-	elementCount[t]--;
+	elementCount[t].fetch_sub(1, std::memory_order_relaxed);
 	if (sys_pause)
 		density_map[y / DENSITY_CELL][x / DENSITY_CELL]--;
 
 	parts[i].type = PT_NONE;
-	parts[i].life = pfree;
-	pfree = i;
+	free_particle_index(i);
 }
 
 // Changes the type of particle number i, to t.  This also changes pmap at the same time
@@ -3511,11 +3531,12 @@ bool Simulation::part_change_type(int i, int x, int y, int t)
 	if (elements[t].ChangeType)
 		(*(elements[t].ChangeType))(this, i, x, y, parts[i].type, t);
 
-	if (parts[i].type > 0 && parts[i].type < PT_NUM && elementCount[parts[i].type])
-		elementCount[parts[i].type]--;
-	elementCount[t]++;
+	if (parts[i].type > 0 && parts[i].type < PT_NUM && elementCount[parts[i].type].load(std::memory_order_relaxed))
+		elementCount[parts[i].type].fetch_sub(1, std::memory_order_relaxed);
+	elementCount[t].fetch_add(1, std::memory_order_relaxed);
 
 	if (elements[t].Properties & PROP_VEHICLE) {
+		std::lock_guard<std::mutex> lock(allocMutex);
 		// Erase self from vehicles vec
 		if (t != parts[i].type) {
 			auto pos = std::find(vehicles.begin(), vehicles.end(), i);
@@ -3544,7 +3565,6 @@ bool Simulation::part_change_type(int i, int x, int y, int t)
 //tv = Type (PMAPBITS bits) + Var (32-PMAPBITS bits), var is usually 0
 int Simulation::create_part(int p, int x, int y, int t, int v)
 {
-	std::lock_guard<std::mutex> allocLock(allocMutex);
 	// Dont make STKM or STKM2 if inside of a cybertruck
 	if ((t == PT_STKM && vehicle_p1 >= 0) || (t == PT_STKM2 && vehicle_p2 >= 0))
 		return -1;
@@ -3613,24 +3633,21 @@ int Simulation::create_part(int p, int x, int y, int t, int v)
 		{
 			return -1;
 		}
-		if (pfree == -1)
+		i = alloc_particle_index();
+		if (i == -1)
 			return -1;
-		i = pfree;
-		pfree = parts[i].life;
 	}
 	else if (p == -2)//creating from brush
 	{
-		if (pfree == -1)
+		i = alloc_particle_index();
+		if (i == -1)
 			return -1;
-		i = pfree;
-		pfree = parts[i].life;
 	}
 	else if (p == -3)//skip pmap checks, e.g. for sing explosion
 	{
-		if (pfree == -1)
+		i = alloc_particle_index();
+		if (i == -1)
 			return -1;
-		i = pfree;
-		pfree = parts[i].life;
 	}
 	else
 	{
@@ -3646,7 +3663,7 @@ int Simulation::create_part(int p, int x, int y, int t, int v)
 		if (elements[oldType].ChangeType)
 			(*(elements[oldType].ChangeType))(this, p, oldX, oldY, oldType, t);
 		if (oldType)
-			elementCount[oldType]--;
+			elementCount[oldType].fetch_sub(1, std::memory_order_relaxed);
 
 		i = p;
 	}
@@ -3689,8 +3706,13 @@ int Simulation::create_part(int p, int x, int y, int t, int v)
 
 	// Vehicles
 	if (elements[t].Properties & PROP_VEHICLE) {
-		vehicles.push_back(i);
-		if (vehicles.size() > MAX_VEHICLES)
+		bool overfull = false;
+		{
+			std::lock_guard<std::mutex> lock(allocMutex);
+			vehicles.push_back(i);
+			overfull = vehicles.size() > MAX_VEHICLES;
+		}
+		if (overfull)
 			kill_part(i);
 	}
 
@@ -3702,7 +3724,7 @@ int Simulation::create_part(int p, int x, int y, int t, int v)
 	else if (t == PT_STKM2)
 		player2.stkmID = i;
 
-	elementCount[t]++;
+	elementCount[t].fetch_add(1, std::memory_order_relaxed);
 	return i;
 }
 
@@ -3748,15 +3770,10 @@ void Simulation::GetGravityField(int x, int y, float particleGrav, float newtonG
 
 void Simulation::create_gain_photon(int pp)//photons from PHOT going through GLOW
 {
-	std::lock_guard<std::mutex> allocLock(allocMutex);
 	float xx, yy;
 	int i, lr, temp_bin, nx, ny;
 
-	if (pfree == -1)
-		return;
-	i = pfree;
-
-	lr = 2*RNG::Ref().between(0, 1) - 1; // -1 or 1
+	lr = 2*ZarPerf::Between(0, 1) - 1; // -1 or 1
 
 	xx = parts[pp].x - lr*0.3*parts[pp].vy;
 	yy = parts[pp].y + lr*0.3*parts[pp].vx;
@@ -3770,7 +3787,9 @@ void Simulation::create_gain_photon(int pp)//photons from PHOT going through GLO
 	if (TYP(pmap[ny][nx]) != PT_GLOW)
 		return;
 
-	pfree = parts[i].life;
+	i = alloc_particle_index();
+	if (i == -1)
+		return;
 	if (i>parts_lastActiveIndex) parts_lastActiveIndex = i;
 
 	parts[i].type = PT_PHOT;
@@ -3796,10 +3815,6 @@ void Simulation::create_cherenkov_photon(int pp)//photons from NEUT going throug
 	int i, lr, nx, ny;
 	float r;
 
-	if (pfree == -1)
-		return;
-	i = pfree;
-
 	nx = (int)(parts[pp].x + 0.5f);
 	ny = (int)(parts[pp].y + 0.5f);
 	if (TYP(pmap[ny][nx]) != PT_GLAS && TYP(pmap[ny][nx]) != PT_BGLA)
@@ -3808,10 +3823,12 @@ void Simulation::create_cherenkov_photon(int pp)//photons from NEUT going throug
 	if (hypotf(parts[pp].vx, parts[pp].vy) < 1.44f)
 		return;
 
-	pfree = parts[i].life;
+	i = alloc_particle_index();
+	if (i == -1)
+		return;
 	if (i>parts_lastActiveIndex) parts_lastActiveIndex = i;
 
-	lr = RNG::Ref().between(0, 1);
+	lr = ZarPerf::Between(0, 1);
 
 	parts[i].type = PT_PHOT;
 	parts[i].ctype = 0x00000F80;

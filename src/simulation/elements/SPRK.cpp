@@ -1,4 +1,5 @@
 #include "simulation/ElementCommon.h"
+#include "common/ZarPerf/FastRng.h"
 
 int Element_FIRE_update(UPDATE_FUNC_ARGS);
 static int update(UPDATE_FUNC_ARGS);
@@ -111,7 +112,7 @@ static int update(UPDATE_FUNC_ARGS)
 	case PT_NBLE:
 		if (parts[i].life<=1 && !(parts[i].tmp&0x1))
 		{
-			parts[i].life = RNG::Ref().between(50, 199);
+			parts[i].life = ZarPerf::Between(50, 199);
 			sim->part_change_type(i,x,y,PT_PLSM);
 			parts[i].ctype = PT_NBLE;
 			if (parts[i].temp > 5273.15)
@@ -130,12 +131,12 @@ static int update(UPDATE_FUNC_ARGS)
 					r = pmap[y+ry][x+rx];
 					if (r)
 						continue;
-					if (parts[i].tmp>4 && RNG::Ref().chance(1, parts[i].tmp*parts[i].tmp/20+6))
+					if (parts[i].tmp>4 && ZarPerf::Chance(1, parts[i].tmp*parts[i].tmp/20+6))
 					{
 						int p = sim->create_part(-1, x+rx*2, y+ry*2, PT_LIGH);
 						if (p!=-1)
 						{
-							parts[p].life = RNG::Ref().between(0, 2+parts[i].tmp/15) + parts[i].tmp/7;
+							parts[p].life = ZarPerf::Between(0, 2+parts[i].tmp/15) + parts[i].tmp/7;
 							if (parts[i].life>60)
 								parts[i].life=60;
 							parts[p].temp=parts[p].life*parts[i].tmp/2.5;
@@ -163,7 +164,7 @@ static int update(UPDATE_FUNC_ARGS)
 						continue;
 					if (TYP(r)==PT_DSTW || TYP(r)==PT_SLTW || TYP(r)==PT_WATR)
 					{
-						int rndstore = RNG::Ref().gen()%100;
+						int rndstore = (int)(ZarPerf::NextU32()%100);
 						if (!rndstore)
 							sim->part_change_type(ID(r),x+rx,y+ry,PT_O2);
 						else if (3 > rndstore)
@@ -173,7 +174,7 @@ static int update(UPDATE_FUNC_ARGS)
 		break;
 	case PT_TUNG:
 		if(parts[i].temp < 3595.0){
-			parts[i].temp += RNG::Ref().between(-4, 15);
+			parts[i].temp += ZarPerf::Between(-4, 15);
 		}
 		break;
 	case PT_SICN:
@@ -207,9 +208,9 @@ static int update(UPDATE_FUNC_ARGS)
 			if (BOUNDS_CHECK && (rx || ry)) {
 				r = pmap[y + ry][x + rx];
 				if (!r) {
-					int j = sim->create_part(-1, x + ry, y + ry, RNG::Ref().chance(1, 2) ? PT_EMBR : PT_FIRE);
+					int j = sim->create_part(-1, x + ry, y + ry, ZarPerf::Chance(1, 2) ? PT_EMBR : PT_FIRE);
 					if (j >= 0) {
-						parts[j].life = RNG::Ref().between(10, 100);
+						parts[j].life = ZarPerf::Between(10, 100);
 						parts[j].temp = parts[i].temp;
 					}
 				}

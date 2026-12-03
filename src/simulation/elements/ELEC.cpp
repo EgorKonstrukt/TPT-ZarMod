@@ -1,4 +1,5 @@
 #include "simulation/ElementCommon.h"
+#include "common/ZarPerf/FastRng.h"
 
 static int update(UPDATE_FUNC_ARGS);
 int Element_ELEC_graphics(GRAPHICS_FUNC_ARGS);
@@ -73,14 +74,14 @@ static int update(UPDATE_FUNC_ARGS)
 									parts[nb].tmp = 0;
 									parts[nb].life = 50;
 									parts[nb].temp = parts[i].temp*0.8f;
-									parts[nb].vx = float(RNG::Ref().between(-10, 10));
-									parts[nb].vy = float(RNG::Ref().between(-10, 10));
+									parts[nb].vx = float(ZarPerf::Between(-10, 10));
+									parts[nb].vy = float(ZarPerf::Between(-10, 10));
 								}
 							}
 					sim->kill_part(i);
 					return 1;
 				case PT_LCRY:
-					parts[ID(r)].tmp2 = RNG::Ref().between(5, 9);
+					parts[ID(r)].tmp2 = ZarPerf::Between(5, 9);
 					break;
 				case PT_PROT: // this is the correct reaction, not NEUT, but leaving NEUT in anyway
 					if (parts[ID(r)].tmp2 & 0x1)
@@ -105,7 +106,7 @@ static int update(UPDATE_FUNC_ARGS)
 					break;
 				default:
 					if (sim->elements[rt].Properties & PROP_WATER) {
-						if (RNG::Ref().chance(1, 3))
+						if (ZarPerf::Chance(1, 3))
 							sim->create_part(ID(r), x+rx, y+ry, PT_O2);
 						else
 							sim->create_part(ID(r), x+rx, y+ry, PT_H2);
@@ -138,7 +139,7 @@ int Element_ELEC_graphics(GRAPHICS_FUNC_ARGS)
 
 void Element_ELEC_create(ELEMENT_CREATE_FUNC_ARGS)
 {
-	float a = RNG::Ref().between(0, 359) * 3.14159f / 180.0f;
+	float a = ZarPerf::Between(0, 359) * 3.14159f / 180.0f;
 	sim->parts[i].life = 680;
 	sim->parts[i].vx = 2.0f * cosf(a);
 	sim->parts[i].vy = 2.0f * sinf(a);

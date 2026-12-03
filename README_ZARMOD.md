@@ -81,8 +81,15 @@ $env:ZARMOD_THREADS='4'; $env:ZARMOD_SIMD='8'; .\build\powder.exe
 
 ## Notes
 
-* Particle loop (`UpdateParticles`) stays single-threaded (pmap/pfree/elementCount are
+* Particle loop MT (`UpdateParticlesMT`, skipPre, lock-free pfree + atomic elementCount) (pmap/pfree/elementCount are
   not thread-safe). Multithreading covers Air, Gravity FFT, BeforeSim grids and renderer-ready
   kernels — safe and measurable.
 * AVX512 TU builds everywhere (scalar fallback when `__AVX512F__` undefined),
   real 16-wide path when compiled with AVX512 flags.
+
+## Electricity (SPRK/ELEC/WIRE/PSCN/NSCN)
+
+* Lock-free pfree Treiber stack (atomic CAS) + atomic elementCount relaxed, vehicles under lock only.
+* ELEC/SPRK use thread-local FastRng.
+* flood_prop bitmap thread-local reused (no malloc per spark).
+* CIRCUITS::update_all_circuits parallel over circuits, deletion serial.
