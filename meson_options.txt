@@ -225,3 +225,16 @@ option(
 	value: true,
 	description: 'ZarMod: enable AVX2 codegen (/arch:AVX2 or -mavx2) for maximum auto-vectorization, requires CPU from 2013+'
 )
+option(
+	'zar_avx512',
+	type: 'boolean',
+	value: false,
+	description: 'ZarMod: enable real AVX512 codegen (/arch:AVX512 or -mavx512f/dq/vl/bw) for the AVX512 SIMD kernels and the auto-vectorizer; requires an AVX512 CPU (2017+), x86-64 only'
+)
+option(
+	'zar_pgo',
+	type: 'combo',
+	choices: [ 'off', 'generate', 'use' ],
+	value: 'off',
+	description: 'ZarMod: manual profile-guided optimization (meson b_pgo emits a broken cl command line with MSVC in this repo). generate: instrument powder link; run it on pgo_workload.cps; use: optimized link. x86-64 MSVC/GCC.'
+)

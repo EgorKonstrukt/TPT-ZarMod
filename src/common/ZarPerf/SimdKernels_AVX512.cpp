@@ -102,4 +102,17 @@ void Avx512Clamp(float *d, float lo, float hi, std::size_t n)
 }
 
 } // namespace Kernels
+
+// Ground truth for this binary: true only if THIS translation unit was
+// compiled with real AVX512 codegen (__AVX512F__), i.e. meson
+// -Dzar_avx512=true on a capable toolchain. Declared in SimdDispatch.h.
+bool Avx512CodegenActive()
+{
+#if defined(__AVX512F__)
+    return true;
+#else
+    return false;
+#endif
+}
+
 } // namespace ZarPerf

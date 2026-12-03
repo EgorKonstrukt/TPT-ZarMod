@@ -5168,19 +5168,11 @@ int Simulation::GetParticleType(ByteString type)
 	return -1;
 }
 
-void Simulation::RecalcFreeParticles(bool do_life_dec)
+void Simulation::RecalcFreeParticlesRange(int start, int end, bool do_life_dec, RecalcTLS *tls)
 {
 	int x, y, t;
-	int lastPartUsed = 0;
-	int lastPartUnused = -1;
-
-	memset(pmap, 0, sizeof(pmap));
-	memset(pmap_count, 0, sizeof(pmap_count));
-	memset(photons, 0, sizeof(photons));
-
-	NUM_PARTS = 0;
 	//the particle loop that resets the pmap/photon maps every frame, to update them.
-	for (int i = 0; i <= parts_lastActiveIndex; i++)
+	for (int i = start; i <= end; i++)
 	{
 		ZarPerf::Prefetch(&parts[i+8]);
 		if (parts[i].type)
@@ -5197,7 +5189,7 @@ void Simulation::RecalcFreeParticles(bool do_life_dec)
 				{
 					// Particles are sometimes allowed to go inside INVS and FILT
 					// To make particles collide correctly when inside these elements, these elements must not overwrite an existing pmap entry from particles inside them
-					if (!pmap[y][x] || (t!=PT_PINV && t!=PT_INVIS && t!= PT_FILT && t!=PT_PFLT))
+					if (!pmap[y][x] || (t!=PT_PINV && t!=PT_INVIS && t != PT_FILT && t!=PT_PFLT))
 						pmap[y][x] = PMAP(i, t);
 					// (there are a few exceptions, including energy particles - currently no limit on stacking those)
 					if (t!=PT_THDR && t!=PT_EMBR && t!=PT_FIGH && t!=PT_PLSM && t != PT_FILL &&
@@ -5206,11 +5198,11 @@ void Simulation::RecalcFreeParticles(bool do_life_dec)
 				}
 				inBounds = true;
 			}
-			lastPartUsed = i;
-			NUM_PARTS ++;
+			tls->lastUsed = i;
+			tls->count++;
 
 			if (elementRecount && t >= 0 && t < PT_NUM && elements[t].Enabled)
-				elementCount[t]++;
+				elementCount[t].fetch_add(1, std::memory_order_relaxed);
 
 			// Time dilation: slow down
 			if (!(elements[t].Properties & PROP_NO_TIME) && time_dilation[y / CELL][x / CELL] < 0 && timer % (int)abs(time_dilation[y / CELL][x / CELL]) != 0)
@@ -5253,20 +5245,86 @@ void Simulation::RecalcFreeParticles(bool do_life_dec)
 		}
 		else
 		{
-			if (lastPartUnused<0) pfree = i;
-			else parts[lastPartUnused].life = i;
-			lastPartUnused = i;
+			tls->unused.push_back(i);
 		}
 	}
-	if (lastPartUnused == -1)
+}
+
+void Simulation::RecalcFreeParticles(bool do_life_dec)
+{
+	memset(pmap, 0, sizeof(pmap));
+	memset(pmap_count, 0, sizeof(pmap_count));
+	memset(photons, 0, sizeof(photons));
+
+	NUM_PARTS = 0;
+	int lastActive = parts_lastActiveIndex;
+	int total = lastActive + 1;
+	std::size_t numThreads = ZarPerf::GetGlobalThreadCount();
+	if (numThreads <= 1)
+		numThreads = 1;
+	if (numThreads > 32)
+		numThreads = 32;
+	int oldHead = pfree.load(std::memory_order_relaxed);
+	std::vector<RecalcTLS> tls;
+	if (numThreads <= 1 || total < 4096)
 	{
-		pfree = (parts_lastActiveIndex>=(NPART-1)) ? -1 : parts_lastActiveIndex+1;
+		tls.resize(1);
+		tls[0].unused.reserve((std::size_t)total);
+		RecalcFreeParticlesRange(0, lastActive, do_life_dec, &tls[0]);
 	}
 	else
 	{
-		parts[lastPartUnused].life = (parts_lastActiveIndex>=(NPART-1)) ? -1 : parts_lastActiveIndex+1;
+		int chunk = (total + (int)numThreads - 1) / (int)numThreads;
+		tls.resize(numThreads);
+		for (std::size_t c = 0; c < numThreads; c++)
+			tls[c].unused.reserve((std::size_t)chunk);
+		ZarPerf::GlobalPool().ParallelFor((std::size_t)0, numThreads, [&](std::size_t c) {
+			int s = (int)c * chunk;
+			int e = s + chunk - 1;
+			if (e > lastActive)
+				e = lastActive;
+			if (s > lastActive)
+				return;
+			RecalcFreeParticlesRange(s, e, do_life_dec, &tls[c]);
+		});
 	}
-	parts_lastActiveIndex = lastPartUsed;
+	// Merge: chain kills pushed during the scan (drain lock-free stack down to
+	// the head captured before the scan), then per-chunk empties in index order,
+	// then the never-scanned tail range. Freelist order is irrelevant for
+	// correctness; every free slot appears exactly once.
+	int head = -1, tail = -1;
+	auto link = [&](int idx) {
+		if (head == -1) head = idx;
+		else parts[tail].life = idx;
+		tail = idx;
+	};
+	int h = pfree.load(std::memory_order_relaxed);
+	while (h != oldHead)
+	{
+		link(h);
+		h = parts[h].life;
+	}
+	for (std::size_t c = 0; c < tls.size(); c++)
+		for (std::size_t k = 0; k < tls[c].unused.size(); k++)
+			link(tls[c].unused[k]);
+	int tailNext = (lastActive >= (NPART-1)) ? -1 : lastActive+1;
+	if (tail == -1)
+		pfree.store(tailNext, std::memory_order_relaxed);
+	else
+	{
+		parts[tail].life = tailNext;
+		pfree.store(head, std::memory_order_relaxed);
+	}
+	int lastUsed = 0;
+	int nparts = 0;
+	for (std::size_t c = 0; c < tls.size(); c++)
+	{
+		if (tls[c].lastUsed > lastUsed)
+			lastUsed = tls[c].lastUsed;
+		nparts += tls[c].count;
+	}
+	parts_lastActiveIndex = lastUsed;
+	NUM_PARTS = nparts;
 	if (elementRecount)
 		elementRecount = false;
 }

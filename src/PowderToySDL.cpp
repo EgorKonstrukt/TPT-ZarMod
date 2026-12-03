@@ -486,6 +486,16 @@ void EngineProcess()
 	int drawingTimer = 0;
 	int frameStart = 0;
 
+	// ZarMod: deterministic auto-quit for PGO training / headless FPS runs.
+	// ZARMOD_QUIT_AFTER=N exits cleanly after N engine ticks (unset or <=0: run forever).
+	long long quitAfter = -1;
+	if (const char *envQuit = std::getenv("ZARMOD_QUIT_AFTER"))
+	{
+		long long q = std::atol(envQuit);
+		if (q > 0)
+			quitAfter = q;
+	}
+
 	while(engine->Running())
 	{
 		int oldFrameStart = frameStart;
@@ -502,6 +512,13 @@ void EngineProcess()
 		if(engine->Broken()) { engine->UnBreak(); break; }
 
 		engine->Tick();
+
+		if (quitAfter >= 0 && --quitAfter == 0)
+		{
+			std::cout << "[ZarMod] quit after requested frames" << std::endl;
+			engine->Exit();
+			break;
+		}
 
 		int drawcap = ui::Engine::Ref().GetDrawingFrequencyLimit();
 		if (!drawcap || drawingTimer > 1000.f/drawcap)

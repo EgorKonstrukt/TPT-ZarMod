@@ -4,6 +4,11 @@
 
 namespace ZarPerf {
 
+// True when this binary was built with real AVX512 codegen for the AVX512
+// kernels (meson -Dzar_avx512=true): the AVX512 TU then saw __AVX512F__ and
+// emits zmm instructions instead of the scalar fallback.
+bool Avx512CodegenActive();
+
 enum class SimdLevel : int {
     Auto = 0,
     Scalar = 1,

@@ -51,7 +51,7 @@ void ElementPopulationDebug::Draw()
 	{
 		if(sim->elements[i].Enabled)
 		{
-			auto count = sim->elementCount[i];
+			int count = sim->elementCount[i].load(std::memory_order_relaxed);
 			auto barSize = int(count * scale - 0.5f);
 			int barX = bars;//*2;
 

@@ -200,6 +200,13 @@ public:
 	void UpdateParticles(int start, int end, bool skipPre = false); // range inclusive on both ends
 	void UpdateParticlesMT(int start, int end); // pre + parallel ranges
 	void UpdateParticlesPre(); // moving solids + density + stress + circuits
+	// Thread-local accumulation for parallel RecalcFreeParticles.
+	struct RecalcTLS {
+		int lastUsed = 0;
+		int count = 0;
+		std::vector<int> unused;
+	};
+	void RecalcFreeParticlesRange(int start, int end, bool do_life_dec, RecalcTLS *tls);
 	std::mutex allocMutex; // protects vehicles vector only (freelist is lock-free, elementCount atomic)
 	int alloc_particle_index(); // lock-free pop from pfree stack, -1 if empty
 	void free_particle_index(int i); // lock-free push to pfree stack

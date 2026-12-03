@@ -8,11 +8,15 @@
 #include <chrono>
 #include <mutex>
 #include <atomic>
-#include "../src/common/ZarPerf/ThreadPool.h"
-#include "../src/common/ZarPerf/SimdDispatch.h"
-#include "../src/common/ZarPerf/SimdKernels.h"
-#include "../src/common/ZarPerf/Parallel.h"
-#include "../src/common/ZarPerf/PerfConfig.h"
+#include "src/common/ZarPerf/ThreadPool.h"
+#include "src/common/ZarPerf/SimdDispatch.h"
+#include "src/common/ZarPerf/SimdKernels.h"
+#include "src/common/ZarPerf/Parallel.h"
+#include "src/common/ZarPerf/PerfConfig.h"
+// PT_* ids for the SPRK conduction table test (generated header).
+#define ELEMENT_NUMBERS_ENUMERATE
+#include "ElementNumbers.h"
+#include "src/simulation/SPRKConduct.h"
 
 static int failures = 0;
 #define CHECK(cond, msg) do { if (!(cond)) { printf("FAIL: %s\n", msg); ++failures; } else { printf("PASS: %s\n", msg); } } while (0)
@@ -31,6 +35,41 @@ int main()
     CHECK(ZarPerf::SimdWidthFor(ZarPerf::SimdLevel::SSE2) == 4, "SSE2 width 4");
     CHECK(ZarPerf::SimdWidthFor(ZarPerf::SimdLevel::AVX2) == 8, "AVX2 width 8");
     CHECK(ZarPerf::SimdWidthFor(ZarPerf::SimdLevel::AVX512F) == 16, "AVX512 width 16");
+
+    // AVX512 codegen honesty: true only if the AVX512 TU saw __AVX512F__.
+    printf("AVX512 codegen: %s\n", ZarPerf::Avx512CodegenActive() ? "REAL (zmm)" : "fallback (scalar)");
+#ifdef ZAR_REQUIRE_AVX512_CODEGEN
+    CHECK(ZarPerf::Avx512CodegenActive(), "AVX512 real codegen required");
+#endif
+
+    // SPRK conduction table (mirrors Element_SPRK_update sender+receiver switches).
+    static_assert(SPRKConduct::Query(PT_INST, PT_SICN) == SPRKConduct::Yes, "INST->SICN conducts");
+    static_assert(SPRKConduct::Query(PT_INST, PT_METL) == SPRKConduct::No, "INST->METL blocked");
+    static_assert(SPRKConduct::Query(PT_METL, PT_PSCN) == SPRKConduct::Yes, "METL->PSCN conducts");
+    static_assert(SPRKConduct::Query(PT_NSCN, PT_PSCN) == SPRKConduct::No, "NSCN->PSCN blocked");
+    static_assert(SPRKConduct::Query(PT_PSCN, PT_LEAD) == SPRKConduct::No, "PSCN->LEAD blocked");
+    static_assert(SPRKConduct::Query(PT_METL, PT_LEAD) == SPRKConduct::Yes, "METL->LEAD conducts");
+    static_assert(SPRKConduct::Query(PT_SWCH, PT_PSCN) == SPRKConduct::No, "SWCH->PSCN blocked");
+    static_assert(SPRKConduct::Query(PT_ETRD, PT_METL) == SPRKConduct::Yes, "ETRD->METL conducts");
+    static_assert(SPRKConduct::Query(PT_NTCT, PT_NSCN) == SPRKConduct::Dynamic, "NTCT->NSCN temp-gated");
+    static_assert(SPRKConduct::Query(PT_PSCN, PT_NTCT) == SPRKConduct::Dynamic, "PSCN->NTCT temp-gated");
+    static_assert(SPRKConduct::Query(PT_METL, PT_QRTZ) == SPRKConduct::Dynamic, "METL->QRTZ temp/pv-gated");
+    static_assert(SPRKConduct::Query(PT_METL, PT_NBLE) == SPRKConduct::Dynamic, "METL->NBLE tmp-gated");
+    static_assert(SPRKConduct::Query(PT_SPRK, PT_SPRK) == SPRKConduct::Yes, "SPRK self conducts");
+    CHECK(SPRKConduct::Query(PT_INST, PT_SICN) == SPRKConduct::Yes, "table INST->SICN");
+    CHECK(SPRKConduct::Query(PT_INST, PT_METL) == SPRKConduct::No, "table INST->METL");
+    CHECK(SPRKConduct::Query(PT_METL, PT_PSCN) == SPRKConduct::Yes, "table METL->PSCN");
+    CHECK(SPRKConduct::Query(PT_NSCN, PT_PSCN) == SPRKConduct::No, "table NSCN->PSCN");
+    CHECK(SPRKConduct::Query(PT_PSCN, PT_LEAD) == SPRKConduct::No, "table PSCN->LEAD");
+    CHECK(SPRKConduct::Query(PT_METL, PT_LEAD) == SPRKConduct::Yes, "table METL->LEAD");
+    CHECK(SPRKConduct::Query(PT_SWCH, PT_PSCN) == SPRKConduct::No, "table SWCH->PSCN");
+    CHECK(SPRKConduct::Query(PT_ETRD, PT_METL) == SPRKConduct::Yes, "table ETRD->METL");
+    CHECK(SPRKConduct::Query(PT_NTCT, PT_NSCN) == SPRKConduct::Dynamic, "table NTCT->NSCN dynamic");
+    CHECK(SPRKConduct::Query(PT_PSCN, PT_NTCT) == SPRKConduct::Dynamic, "table PSCN->NTCT dynamic");
+    CHECK(SPRKConduct::Query(PT_METL, PT_QRTZ) == SPRKConduct::Dynamic, "table METL->QRTZ dynamic");
+    CHECK(SPRKConduct::Query(PT_METL, PT_NBLE) == SPRKConduct::Dynamic, "table METL->NBLE dynamic");
+    CHECK(SPRKConduct::Query(PT_JUNC, PT_PSCN) == SPRKConduct::Yes, "table JUNC->PSCN (positional prefilter inline)");
+    CHECK(SPRKConduct::Query(PT_WIRE, PT_METL) == SPRKConduct::Yes, "table WIRE->METL conducts");
 
     const std::size_t N = 1024;
     std::vector<float> a(N), b(N), c(N), ref(N);
@@ -127,8 +166,15 @@ int main()
                 pmap[below] = pmap[i];
                 pmap[i] = 0;
             }
-            // Heat conduction: average with neighbour
-            if (i+1 < N) temp[i] = (temp[i] + temp[i+1]) * 0.5f;
+            // Heat conduction: 5-point stencil average (mirrors the real
+            // heat loop: self + 4 neighbours with weights).
+            float t = temp[i] * 0.5f;
+            if (i > 0) t += temp[i-1] * 0.125f;
+            if (i+1 < N) t += temp[i+1] * 0.125f;
+            if (below < N) t += temp[below] * 0.125f;
+            int above = i - 612;
+            if (above >= 0) t += temp[above] * 0.125f;
+            temp[i] = t;
             // Rare alloc/free (1/10000) with mutex
             if ((i % 10000) == 0) {
                 std::lock_guard<std::mutex> l(allocM);
@@ -154,7 +200,7 @@ int main()
         double multi = bench("dust-like", 12);
         double speedup = single / (multi > 0 ? multi : 1);
         printf("SPEEDUP: %.2fx\n", speedup);
-        CHECK(speedup > 1.2, "MT speedup >1.2x");
+        CHECK(speedup > 2.0, "MT speedup >2x");
     }
 
     if (failures == 0)

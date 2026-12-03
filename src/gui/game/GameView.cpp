@@ -2647,7 +2647,7 @@ void GameView::OnDraw()
 
 		if (showDebug) {
 			if (ren->findingElement)
-				fpsInfo << " Parts: " << ren->foundElements << "/" << sample.NumParts;
+				fpsInfo << " Parts: " << ren->foundElements.load(std::memory_order_relaxed) << "/" << sample.NumParts;
 			else
 				fpsInfo << " Parts: " << sample.NumParts;
 		}

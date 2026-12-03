@@ -1,9 +1,32 @@
 #include "simulation/ElementCommon.h"
 #include "common/ZarPerf/FastRng.h"
+#include "simulation/SPRKConduct.h"
 
 int Element_FIRE_update(UPDATE_FUNC_ARGS);
 static int update(UPDATE_FUNC_ARGS);
 static int graphics(GRAPHICS_FUNC_ARGS);
+
+// ZarMod: dynamic (temp/pv/tmp-dependent) remainder of the conduction rules.
+// Only called when SPRKConduct::Query returns Dynamic; mirrors the original
+// per-pair conditions exactly.
+static bool SprkDynamicConduct(int sender, int receiver, int i, int r, Simulation *sim, int x, int y, int rx, int ry, Particle *parts)
+{
+	if (receiver == PT_QRTZ)
+		return (sender == PT_SICN || sender == PT_NSCN || sender == PT_METL ||
+		        sender == PT_PSCN || sender == PT_QRTZ) &&
+		       (parts[ID(r)].temp < 173.15f || sim->pv[(y + ry) / CELL][(x + rx) / CELL] > 8);
+	if (receiver == PT_NTCT)
+		return sender == PT_PSCN && parts[ID(r)].temp > 373.0f;
+	if (receiver == PT_PTCT)
+		return sender == PT_PSCN && parts[ID(r)].temp < 373.0f;
+	if (receiver == PT_NBLE)
+		return !(parts[i].tmp & 0x1);
+	if (sender == PT_NTCT)
+		return receiver == PT_NSCN && parts[i].temp > 373.0f;
+	if (sender == PT_PTCT)
+		return receiver == PT_NSCN && parts[i].temp < 373.0f;
+	return false;
+}
 
 void Element::Element_SPRK()
 {
@@ -330,85 +353,17 @@ static int update(UPDATE_FUNC_ARGS)
 				if (abs(rx)+abs(ry)>=4 &&sender!=PT_SWCH&&receiver!=PT_SWCH) continue; //Only switch conducts really far
 				if (receiver==sender && receiver!=PT_INST && receiver!=PT_QRTZ) goto conduct; //Everything conducts to itself, except INST.
 
-				//Sender cases, where elements can have specific outputs
-				switch (sender)
+				//ZarMod: O(1) conduction table (see SPRKConduct.h) replaces the two
+				//switch blocks below. JUNC positional rule is pre-filtered inline
+				//(identical expression to the original sender-JUNC case).
+				if (sender == PT_JUNC && (TYP(pmap[y - ry][x - rx]) != PT_SPRK || !(rx == 0 || ry == 0) || abs(rx) > 1 || abs(ry) > 1))
+					continue;
 				{
-				case PT_INST:
-					if (receiver == PT_SICN || receiver == PT_NSCN)
-						goto conduct;
-					continue;
-				case PT_SWCH:
-					if (receiver==PT_PSCN||receiver==PT_NSCN||receiver==PT_WATR||receiver==PT_SLTW||receiver==PT_NTCT||receiver==PT_PTCT||receiver==PT_INWR)
+					int8_t v = SPRKConduct::Query(sender, receiver);
+					if (v == SPRKConduct::No)
 						continue;
-					break;
-				case PT_ETRD:
-					if (receiver==PT_METL||receiver==PT_BMTL||receiver==PT_BRMT||receiver==PT_LRBD||receiver==PT_RBDM||receiver==PT_PSCN||receiver==PT_NSCN)
-						goto conduct;
-					continue;
-				case PT_NTCT:
-					if (receiver==PT_SICN || receiver==PT_PSCN || (receiver==PT_NSCN && parts[i].temp>373.0f))
-						goto conduct;
-					continue;
-				case PT_PTCT:
-					if (receiver==PT_SICN || receiver==PT_PSCN || (receiver==PT_NSCN && parts[i].temp<373.0f))
-						goto conduct;
-					continue;
-				case PT_INWR:
-					if (receiver==PT_SICN || receiver==PT_NSCN || receiver==PT_PSCN)
-						goto conduct;
-					continue;
-				case PT_LEAD:
-					if (receiver == PT_SICN || receiver == PT_PSCN)
-						goto conduct;
-					continue;
-				case PT_JUNC: // Only conduct of opposite direction has a SPRK, no diagonals
-					if (TYP(pmap[y - ry][x - rx]) != PT_SPRK || !(rx == 0 || ry == 0) || abs(rx) > 1 || abs(ry) > 1)
+					if (v == SPRKConduct::Dynamic && !SprkDynamicConduct(sender, receiver, i, r, sim, x, y, rx, ry, parts))
 						continue;
-					break;
-				case PT_IRDM: // Don't conduct to PSCN
-					if (receiver == PT_PSCN)
-						continue;
-					break;
-				default:
-					break;
-				}
-				//Receiving cases, where elements can have specific inputs
-				switch (receiver)
-				{
-				case PT_QRTZ:
-					if ((sender == PT_SICN || sender==PT_NSCN||sender==PT_METL||sender==PT_PSCN||sender==PT_QRTZ) && (parts[ID(r)].temp<173.15||sim->pv[(y+ry)/CELL][(x+rx)/CELL]>8))
-						goto conduct;
-					continue;
-				case PT_NTCT:
-					if (sender == PT_SICN || sender==PT_NSCN || (sender==PT_PSCN&&parts[ID(r)].temp>373.0f))
-						goto conduct;
-					continue;
-				case PT_PTCT:
-					if (sender == PT_SICN || sender==PT_NSCN || (sender==PT_PSCN&&parts[ID(r)].temp<373.0f))
-						goto conduct;
-					continue;
-				case PT_INWR:
-					if (sender == PT_SICN || sender==PT_NSCN || sender==PT_PSCN)
-						goto conduct;
-					continue;
-				case PT_INST:
-					if (sender == PT_SICN || sender==PT_PSCN)
-						goto conduct;
-					continue;
-				case PT_NBLE:
-					if (!(parts[i].tmp&0x1))
-						goto conduct;
-					continue;
-				case PT_PSCN:
-					if (sender!=PT_NSCN)
-						goto conduct;
-					continue;
-				case PT_LEAD:
-					if (sender!=PT_PSCN)
-						goto conduct;
-					continue;
-				default:
-					break;
 				}
 			conduct:
 				//Yay, passed normal conduction rules, check a few last things and change receiver to spark

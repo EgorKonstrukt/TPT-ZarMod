@@ -32,7 +32,7 @@ else
 endif
 
 if host_platform == 'windows'
-	make_ico = executable('makeico', sources: 'MakeIco.cpp', native: true)
+	make_ico = executable('makeico', sources: 'MakeIco.cpp', native: true, link_args: zar_pgo_tools_link)
 	generated_win_icos = {}
 	win_icos = {
 		'icon_exe': [ 'icon_exe', 'icon_exe_48', 'icon_exe_32', 'icon_exe_16' ],

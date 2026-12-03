@@ -18,12 +18,6 @@ if get_option('prepare')
 	subdir_done()
 endif
 
-to_array = generator(
-	executable('toarray', sources: 'resources/ToArray.cpp', native: true),
-	output: [ '@PLAINNAME@.cpp', '@PLAINNAME@.h' ],
-	arguments: [ '@OUTPUT0@', '@OUTPUT1@', '@INPUT@', '@EXTRA_ARGS@' ]
-)
-
 render_icons_with_inkscape = get_option('render_icons_with_inkscape')
 inkscape = find_program('inkscape', required: render_icons_with_inkscape)
 
@@ -218,15 +212,27 @@ if is_msvc
 			'/fp:fast',
 			'/GL',
 		]
+		# NB: plain /LTCG is dropped whenever any PGO is active. Meson supplies
+		# its own /LTCG:PG* flags for b_pgo; the manual ZarMod PGO below
+		# (zar_pgo) supplies PG flags for the powder target. Duplicate /LTCG
+		# variants make the linker warn/fail.
 		project_link_args += [
 			'/OPT:REF',
 			'/OPT:ICF',
-			'/LTCG',
 		]
+		if get_option('b_pgo') == 'off' and get_option('zar_pgo') == 'off'
+			project_link_args += [ '/LTCG' ]
+		endif
 	endif
 	# ZarMod: AVX2 codegen for auto-vectorization (requires 2013+ CPU).
-	if get_option('zar_avx2') and is_x86
+	if get_option('zar_avx2') and is_x86 and not (get_option('zar_avx512') and is_64bit)
 		args_msvc += [ '/arch:AVX2' ]
+	endif
+	# ZarMod: optional real AVX512 codegen (requires 2017+ CPU, x64 only).
+	# Makes the AVX512 SIMD kernels (and the auto-vectorizer) emit real
+	# zmm instructions; runtime dispatch + UI selection already exist.
+	if get_option('zar_avx512') and is_x86 and is_64bit
+		args_msvc += [ '/arch:AVX512' ]
 	endif
 	project_c_args += args_msvc
 	project_cpp_args += args_msvc
@@ -258,8 +264,20 @@ else
 		]
 	endif
 	# ZarMod: AVX2+FMA codegen for auto-vectorization.
-	if get_option('zar_avx2') and is_x86
+	if get_option('zar_avx2') and is_x86 and not (get_option('zar_avx512') and is_64bit)
 		args_ccomp += [ '-mavx2', '-mfma' ]
+	endif
+	# ZarMod: optional real AVX512 codegen (x86-64 only).
+	if get_option('zar_avx512') and is_x86 and is_64bit
+		args_ccomp += [ '-mavx512f', '-mavx512dq', '-mavx512vl', '-mavx512bw', '-mfma' ]
+	endif
+	# ZarMod: manual PGO (GCC path; MSVC path is link-only, see below).
+	# meson b_pgo is unusable here (it injects "/link /GENPROFILE" into
+	# cl compile lines and the build fails), so zar_pgo drives it instead.
+	if get_option('zar_pgo') == 'generate'
+		args_ccomp += [ '-fprofile-generate' ]
+	elif get_option('zar_pgo') == 'use'
+		args_ccomp += [ '-fprofile-use', '-fprofile-correction' ]
 	endif
 	if host_platform == 'android'
 		if not is_64bit
@@ -284,6 +302,37 @@ else
 	]
 endif
 
+# ZarMod: PGO link flags. Meson b_pgo is unusable here: it injects
+# "/link /GENPROFILE" into cl compile lines and the build fails.
+# Usage: -Dzar_pgo=generate, run build/powder.exe open <save> ~60-90s,
+# then -Dzar_pgo=use and rebuild. PGD lives next to the link (build dir).
+# Small build tools (toarray, makeico) keep plain /LTCG in PGO builds:
+# their /GL objects cannot link without it, and they need no profile.
+zar_pgo_powder_link = []
+zar_pgo_tools_link = []
+if get_option('zar_pgo') != 'off' and not is_debug
+	if is_msvc and is_x86 and is_64bit
+		if get_option('zar_pgo') == 'generate'
+			zar_pgo_powder_link += [ '/LTCG:PGINSTRUMENT', '/PGD:pgo-powder.pgd' ]
+		else
+			zar_pgo_powder_link += [ '/LTCG:PGOPTIMIZE', '/PGD:pgo-powder.pgd' ]
+		endif
+		zar_pgo_tools_link += [ '/LTCG' ]
+	elif not is_msvc
+		if get_option('zar_pgo') == 'generate'
+			zar_pgo_powder_link += [ '-fprofile-generate' ]
+		else
+			zar_pgo_powder_link += [ '-fprofile-use', '-fprofile-correction' ]
+		endif
+		zar_pgo_tools_link += zar_pgo_powder_link
+	endif
+endif
+
+to_array = generator(
+	executable('toarray', sources: 'resources/ToArray.cpp', native: true, link_args: zar_pgo_tools_link),
+	output: [ '@PLAINNAME@.cpp', '@PLAINNAME@.h' ],
+	arguments: [ '@OUTPUT0@', '@OUTPUT1@', '@INPUT@', '@EXTRA_ARGS@' ]
+)
 if host_platform == 'windows'
 	args_ccomp_win = [ '-D_WIN32_WINNT=0x0501' ]
 	project_c_args   += args_ccomp_win
@@ -389,7 +438,7 @@ if get_option('build_powder')
 			include_directories: [ project_inc, powder_inc ],
 			c_args: project_c_args,
 			cpp_args: project_cpp_args,
-			link_args: project_link_args,
+			link_args: project_link_args + zar_pgo_powder_link,
 			dependencies: powder_deps,
 		)
 		subdir('android')
@@ -401,7 +450,7 @@ if get_option('build_powder')
 			c_args: project_c_args,
 			cpp_args: project_cpp_args,
 			win_subsystem: is_debug ? 'console' : 'windows',
-			link_args: project_link_args,
+			link_args: project_link_args + zar_pgo_powder_link,
 			dependencies: powder_deps,
 		)
 	endif
