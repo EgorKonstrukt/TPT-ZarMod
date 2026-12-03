@@ -5,7 +5,7 @@
 #include <vector>
 #include "StructProperty.h"
 
-struct Particle
+struct alignas(64) Particle
 {
 	int type;
 	int life, ctype;
@@ -17,6 +17,8 @@ struct Particle
 	int tmp;
 	int tmp2;
 	unsigned int dcolour;
+	// ZarMod: pad 56B -> 64B to avoid false sharing in MT (one particle per cache line).
+	int _zar_pad[2];
 	/** Returns a list of properties, their type and offset within the structure that can be changed
 	 by higher-level processes referring to them by name such as Lua or the property tool **/
 	static std::vector<StructProperty> const &GetProperties();

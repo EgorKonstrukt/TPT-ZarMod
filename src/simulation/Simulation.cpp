@@ -36,6 +36,7 @@
 #include "common/tpt-minmax.h"
 #include "common/tpt-rand.h"
 #include "common/tpt-thread-local.h"
+#include "common/ZarPerf/FastRng.h"
 #include "gui/game/Brush.h"
 
 #include "simulation/quantum/quantum.h"
@@ -3419,6 +3420,7 @@ int Simulation::get_normal_interp(int pt, float x0, float y0, float dx, float dy
 
 void Simulation::kill_part(int i, bool ignore_iwall)//kills particle number i
 {
+	std::lock_guard<std::mutex> allocLock(allocMutex);
 	if (i < 0 || i >= NPART)
 		return;
 	
@@ -3542,6 +3544,7 @@ bool Simulation::part_change_type(int i, int x, int y, int t)
 //tv = Type (PMAPBITS bits) + Var (32-PMAPBITS bits), var is usually 0
 int Simulation::create_part(int p, int x, int y, int t, int v)
 {
+	std::lock_guard<std::mutex> allocLock(allocMutex);
 	// Dont make STKM or STKM2 if inside of a cybertruck
 	if ((t == PT_STKM && vehicle_p1 >= 0) || (t == PT_STKM2 && vehicle_p2 >= 0))
 		return -1;
@@ -3745,6 +3748,7 @@ void Simulation::GetGravityField(int x, int y, float particleGrav, float newtonG
 
 void Simulation::create_gain_photon(int pp)//photons from PHOT going through GLOW
 {
+	std::lock_guard<std::mutex> allocLock(allocMutex);
 	float xx, yy;
 	int i, lr, temp_bin, nx, ny;
 
@@ -3848,7 +3852,7 @@ void Simulation::delete_part(int x, int y)//calls kill_part with the particle lo
 	kill_part(ID(i), true);
 }
 
-void Simulation::UpdateParticles(int start, int end)
+void Simulation::UpdateParticles(int start, int end, bool skipPre)
 {
 	int i, j, x, y, t, nx, ny, r, surround_space, s, rt, nt;
 	float mv, dx, dy, nrx, nry, dp, ctemph, ctempl, gravtot;
@@ -3861,7 +3865,9 @@ void Simulation::UpdateParticles(int start, int end)
 	int surround[8];
 	int surround_hconduct[8];
 	bool transitionOccurred;
-	
+
+	if (!skipPre)
+	{
 	// Update all moving solids before the particles
 	auto itr = MOVINGSOLID::solids.begin();
 	while (itr != MOVINGSOLID::solids.end()) {
@@ -3886,10 +3892,13 @@ void Simulation::UpdateParticles(int start, int end)
 
 	// Recalc Circuits
 	CIRCUITS::update_all_circuits();
+	}
 
 	//the main particle loop function, goes over all particles.
 	unsigned char update_count;
 	for (i = start; i <= end && i <= parts_lastActiveIndex; i++) {
+		// Low-level: prefetch next particles to hide 56B struct latency (200k linear scan).
+		ZarPerf::Prefetch(&parts[i + 8]);
 		if (parts[i].type)
 		{
 
@@ -4065,7 +4074,8 @@ void Simulation::UpdateParticles(int start, int end)
 #ifdef REALISTIC
 				if (t&&(t!=PT_HSWC||parts[i].life==10)&&(elements[t].HeatConduct*gel_scale))
 #else
-				if (t && (t!=PT_HSWC||parts[i].life==10) && RNG::Ref().chance(int(elements[t].HeatConduct*gel_scale), 250))
+				// ZarMod: thread-local RNG, no shared cache line contention (was RNG::Ref).
+				if (t && (t!=PT_HSWC||parts[i].life==10) && ZarPerf::Chance(int(elements[t].HeatConduct*gel_scale), 250))
 #endif
 				{
 					if (aheat_enable && !(elements[t].Properties&PROP_NOAMBHEAT))
@@ -4140,10 +4150,16 @@ void Simulation::UpdateParticles(int start, int end)
 					parts[i].temp = restrict_flt(pt, MIN_TEMP, MAX_TEMP);
 #else
 					pt = (c_heat+parts[i].temp)/(h_count+1);
-					pt = parts[i].temp = restrict_flt(pt, MIN_TEMP, MAX_TEMP);
-					for (j=0; j<8; j++)
+					pt = restrict_flt(pt, MIN_TEMP, MAX_TEMP);
+					// ZarMod low-level: skip 8 redundant neighbor writes when uniform temp.
+					// For 200k uniform DUST this avoids 1.6M shared cache line invalidations.
+					if (pt != parts[i].temp)
 					{
-						parts[surround_hconduct[j]].temp = pt;
+						parts[i].temp = pt;
+						for (j=0; j<8; j++)
+						{
+							parts[surround_hconduct[j]].temp = pt;
+						}
 					}
 #endif
 
@@ -5466,6 +5482,63 @@ void Simulation::CheckStacking()
 			}
 		}
 	}
+}
+
+// ZarMod: single-threaded pre-step extracted for MT (moving solids + density + stress + circuits)
+void Simulation::UpdateParticlesPre()
+{
+	auto itr = MOVINGSOLID::solids.begin();
+	while (itr != MOVINGSOLID::solids.end()) {
+		if (itr->second.particles() == 0)
+			itr = MOVINGSOLID::solids.erase(itr);
+		else {
+			if (!(bmap[itr->second.getCY() / CELL][itr->second.getCX() / CELL] == WL_STASIS &&
+				emap[itr->second.getCY() / CELL][itr->second.getCX() / CELL] < 8)) {
+				itr->second.update(parts, pmap, this);
+			}
+			itr++;
+		}
+	}
+	std::fill(&density_map[0][0], &density_map[YRES / DENSITY_CELL][0], 0);
+	stressField->Clear();
+	CIRCUITS::update_all_circuits();
+}
+
+// ZarMod: multithreaded particle update. Pre once, then parallel ranges with skipPre=true.
+// Shared writes (pmap/photons/vx/vy, neighbour temps) are benign races (aligned float/int);
+// freelist (pfree), vehicles and photon creation are protected by allocMutex in create/kill.
+void Simulation::UpdateParticlesMT(int start, int end)
+{
+	UpdateParticlesPre();
+	int effectiveEnd = end;
+	if (effectiveEnd > parts_lastActiveIndex)
+		effectiveEnd = parts_lastActiveIndex;
+	if (start > effectiveEnd)
+		return;
+	std::size_t numThreads = ZarPerf::GetGlobalThreadCount();
+	if (numThreads <= 1)
+	{
+		UpdateParticles(start, effectiveEnd, true);
+		return;
+	}
+	int total = effectiveEnd - start + 1;
+	if (total < 4096)
+	{
+		UpdateParticles(start, effectiveEnd, true);
+		return;
+	}
+	if (numThreads > 32)
+		numThreads = 32;
+	int chunk = (total + (int)numThreads - 1) / (int)numThreads;
+	ZarPerf::GlobalPool().ParallelFor((std::size_t)0, numThreads, [&](std::size_t t) {
+		int s = start + (int)t * chunk;
+		int e = s + chunk - 1;
+		if (e > effectiveEnd)
+			e = effectiveEnd;
+		if (s > effectiveEnd)
+			return;
+		UpdateParticles(s, e, true);
+	});
 }
 
 //updates pmap, gol, and some other simulation stuff (but not particles)

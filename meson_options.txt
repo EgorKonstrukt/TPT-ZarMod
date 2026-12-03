@@ -219,3 +219,9 @@ option(
 	value: 'disabled',
 	description: 'Render icons with Inkscape (inkscape binary needs to be in PATH)'
 )
+option(
+	'zar_avx2',
+	type: 'boolean',
+	value: true,
+	description: 'ZarMod: enable AVX2 codegen (/arch:AVX2 or -mavx2) for maximum auto-vectorization, requires CPU from 2013+'
+)

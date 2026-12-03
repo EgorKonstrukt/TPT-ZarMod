@@ -11,6 +11,8 @@
 
 #include "common/tpt-rand.h"
 #include "common/tpt-compat.h"
+#include "common/ZarPerf/Parallel.h"
+#include "common/ZarPerf/SimdKernels.h"
 
 #include "gui/game/RenderPreset.h"
 #include "gui/game/GameModel.h"
@@ -711,32 +713,19 @@ void Renderer::prepare_alpha(int size, float intensity)
 }
 
 #ifndef FONTEDITOR
-void Renderer::render_parts()
+void Renderer::render_parts_range(int start, int end)
 {
+	if (!sim)
+		return;
 	int deca, decr, decg, decb, cola, colr, colg, colb, firea, firer, fireg, fireb, pixel_mode, q, i, t, nx, ny, x, y;
 	int orbd[4] = {0, 0, 0, 0}, orbl[4] = {0, 0, 0, 0};
 	float gradv, flicker;
-	bool fast_render_disabled;
-	Particle * parts;
-	Element *elements;
-	if(!sim)
-		return;
-	parts = sim->parts;
-	elements = sim->elements.data();
-	if (gridSize)//draws the grid
-	{
-		for (ny=0; ny<YRES; ny++)
-			for (nx=0; nx<XRES; nx++)
-			{
-				if (ny%(4*gridSize) == 0)
-					blendpixel(nx, ny, 100, 100, 100, 80);
-				if (nx%(4*gridSize) == 0 && ny%(4*gridSize) != 0)
-					blendpixel(nx, ny, 100, 100, 100, 80);
-			}
-	}
-	fast_render_disabled = !sim->getModel() || !sim->getModel()->GetFasterRenderer();
-	foundElements = 0;
-	for(i = 0; i<=sim->parts_lastActiveIndex; i++) {
+	Particle * parts = sim->parts;
+	Element *elements = sim->elements.data();
+	bool fast_render_disabled = !sim->getModel() || !sim->getModel()->GetFasterRenderer();
+	if (end > sim->parts_lastActiveIndex)
+		end = sim->parts_lastActiveIndex;
+	for (i = start; i <= end; i++) {
 		if (sim->parts[i].type && sim->parts[i].type >= 0 && sim->parts[i].type < PT_NUM) {
 			t = sim->parts[i].type;
 
@@ -1315,8 +1304,54 @@ void Renderer::render_parts()
 				}
 			}
 		}
+		}
+}
+
+void Renderer::render_parts()
+{
+	if (!sim)
+		return;
+	Particle * parts = sim->parts;
+	Element *elements = sim->elements.data();
+	if (gridSize)
+	{
+		for (int ny2=0; ny2<YRES; ny2++)
+			for (int nx2=0; nx2<XRES; nx2++)
+			{
+				if (ny2%(4*gridSize) == 0)
+					blendpixel(nx2, ny2, 100, 100, 100, 80);
+				if (nx2%(4*gridSize) == 0 && ny2%(4*gridSize) != 0)
+					blendpixel(nx2, ny2, 100, 100, 100, 80);
+			}
+	}
+	foundElements.store(0);
+	int last = sim->parts_lastActiveIndex;
+	if (last < 0)
+		return;
+	std::size_t threads = ZarPerf::GetGlobalThreadCount();
+	if (threads > 1 && last >= 4096)
+	{
+		int total = last + 1;
+		if (threads > 32)
+			threads = 32;
+		int chunk = (total + (int)threads - 1) / (int)threads;
+		ZarPerf::GlobalPool().ParallelFor((std::size_t)0, threads, [&](std::size_t tt) {
+			int s = (int)tt * chunk;
+			int e = s + chunk - 1;
+			if (e > last)
+				e = last;
+			if (s > last)
+				return;
+			render_parts_range(s, e);
+		});
+	}
+	else
+	{
+		render_parts_range(0, last);
 	}
 }
+
+
 
 void Renderer::draw_other() // EMP effect
 {
@@ -1515,9 +1550,10 @@ void Renderer::draw_air()
 	float (*hv)[XRES/CELL] = sim->air->hv;
 	float (*vx)[XRES/CELL] = sim->air->vx;
 	float (*vy)[XRES/CELL] = sim->air->vy;
-	pixel c = 0;
-	for (y=0; y<YRES/CELL; y++)
-		for (x=0; x<XRES/CELL; x++)
+	ZarPerf::ParallelFor(0, YRES/CELL, [&](int y)
+	{
+		pixel c = 0;
+		for (int x=0; x<XRES/CELL; x++)
 		{
 			if (display_mode & DISPLAY_AIRP)
 			{
@@ -1573,10 +1609,11 @@ void Renderer::draw_air()
 			}
 			if (findingElement)
 				c = PIXRGB(PIXR(c)/10,PIXG(c)/10,PIXB(c)/10);
-			for (j=0; j<CELL; j++)//draws the colors
-				for (i=0; i<CELL; i++)
+			for (int j=0; j<CELL; j++)//draws the colors
+				for (int i=0; i<CELL; i++)
 					vid[(x*CELL+i) + (y*CELL+j)*(VIDXRES)] = c;
 		}
+	});
 }
 
 void Renderer::draw_grav_zones()
@@ -1584,22 +1621,21 @@ void Renderer::draw_grav_zones()
 	if(!gravityZonesEnabled)
 		return;
 
-	int x, y, i, j;
-	for (y=0; y<YRES/CELL; y++)
+	ZarPerf::ParallelFor(0, YRES/CELL, [&](int y)
 	{
-		for (x=0; x<XRES/CELL; x++)
+		for (int x=0; x<XRES/CELL; x++)
 		{
 			if(sim->grav->gravmask[y*(XRES/CELL)+x])
 			{
-				for (j=0; j<CELL; j++)//draws the colors
-					for (i=0; i<CELL; i++)
+				for (int j=0; j<CELL; j++)//draws the colors
+					for (int i=0; i<CELL; i++)
 						if(i == j)
 							blendpixel(x*CELL+i, y*CELL+j, 255, 200, 0, 120);
 						else
 							blendpixel(x*CELL+i, y*CELL+j, 32, 32, 32, 120);
 			}
 		}
-	}
+	});
 }
 
 void Renderer::drawblob(int x, int y, unsigned char cr, unsigned char cg, unsigned char cb)

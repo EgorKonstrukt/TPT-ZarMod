@@ -5,6 +5,9 @@
 #include <vector>
 #include <cmath>
 #include <cstring>
+#include <chrono>
+#include <mutex>
+#include <atomic>
 #include "../src/common/ZarPerf/ThreadPool.h"
 #include "../src/common/ZarPerf/SimdDispatch.h"
 #include "../src/common/ZarPerf/SimdKernels.h"
@@ -108,6 +111,51 @@ int main()
         if (std::fabs(pv[i] - e) > 1e-5f) { ok = false; break; }
     }
     CHECK(ok, "PressureUpdate");
+
+    // MT benchmark: DUST-like workload (200k particles, pmap swap + heat + freelist mutex).
+    {
+        const int N = 200000;
+        std::vector<int> pmap(N, 0);
+        std::vector<float> temp(N, 295.0f);
+        std::vector<int> freelist;
+        std::mutex allocM;
+        for (int i = N-1; i >= 0; --i) freelist.push_back(i);
+        auto work = [&](int i) {
+            // Simulate DUST fall: check below, swap pmap
+            int below = i + 612;
+            if (below < N && pmap[below] == 0 && pmap[i] != 0) {
+                pmap[below] = pmap[i];
+                pmap[i] = 0;
+            }
+            // Heat conduction: average with neighbour
+            if (i+1 < N) temp[i] = (temp[i] + temp[i+1]) * 0.5f;
+            // Rare alloc/free (1/10000) with mutex
+            if ((i % 10000) == 0) {
+                std::lock_guard<std::mutex> l(allocM);
+                if (!freelist.empty()) { int id = freelist.back(); freelist.pop_back(); (void)id; }
+            }
+        };
+        for (int i = 0; i < N; ++i) pmap[i] = (i % 3) ? 1 : 0;
+        auto bench = [&](const char *name, unsigned threads) {
+            ZarPerf::SetGlobalThreadCount(threads);
+            for (int i = 0; i < N; ++i) pmap[i] = (i % 3) ? 1 : 0;
+            auto t0 = std::chrono::high_resolution_clock::now();
+            if (threads <= 1) {
+                for (int i = 0; i < N; ++i) work(i);
+            } else {
+                ZarPerf::GlobalPool().ParallelFor(0, N, [&](int i) { work(i); });
+            }
+            auto t1 = std::chrono::high_resolution_clock::now();
+            double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+            printf("BENCH %s threads=%u: %.2f ms\n", name, threads, ms);
+            return ms;
+        };
+        double single = bench("dust-like", 1);
+        double multi = bench("dust-like", 12);
+        double speedup = single / (multi > 0 ? multi : 1);
+        printf("SPEEDUP: %.2fx\n", speedup);
+        CHECK(speedup > 1.2, "MT speedup >1.2x");
+    }
 
     if (failures == 0)
         printf("ALL TESTS PASSED\n");

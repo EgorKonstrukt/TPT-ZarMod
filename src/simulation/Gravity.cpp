@@ -304,9 +304,11 @@ void Gravity::update_grav()
 		{
 			for (int x = 0; x < XRES / CELL; x++)
 			{
-				th_gravx[y*(XRES/CELL)+x] = th_gravxbig[y*xblock2+x];
-				th_gravy[y*(XRES/CELL)+x] = th_gravybig[y*xblock2+x];
-				th_gravp[y*(XRES/CELL)+x] = sqrtf(pow(th_gravxbig[y*xblock2+x],2)+pow(th_gravybig[y*xblock2+x],2));
+				float gx = th_gravxbig[y*xblock2+x];
+				float gy = th_gravybig[y*xblock2+x];
+				th_gravx[y*(XRES/CELL)+x] = gx;
+				th_gravy[y*(XRES/CELL)+x] = gy;
+				th_gravp[y*(XRES/CELL)+x] = sqrtf(gx*gx+gy*gy);
 			}
 		}
 	}

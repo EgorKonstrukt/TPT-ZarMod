@@ -224,6 +224,10 @@ if is_msvc
 			'/LTCG',
 		]
 	endif
+	# ZarMod: AVX2 codegen for auto-vectorization (requires 2013+ CPU).
+	if get_option('zar_avx2') and is_x86
+		args_msvc += [ '/arch:AVX2' ]
+	endif
 	project_c_args += args_msvc
 	project_cpp_args += args_msvc
 else
@@ -252,6 +256,10 @@ else
 			'-ffast-math',
 			'-fomit-frame-pointer',
 		]
+	endif
+	# ZarMod: AVX2+FMA codegen for auto-vectorization.
+	if get_option('zar_avx2') and is_x86
+		args_ccomp += [ '-mavx2', '-mfma' ]
 	endif
 	if host_platform == 'android'
 		if not is_64bit

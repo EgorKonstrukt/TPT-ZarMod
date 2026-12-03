@@ -3,6 +3,7 @@
 #include "Config.h"
 
 #include <vector>
+#include <atomic>
 
 #include "Graphics.h"
 #include "gui/interface/Point.h"
@@ -62,7 +63,7 @@ public:
 	bool debugLines;
 	pixel sampleColor;
 	int findingElement;
-	int foundElements;
+	std::atomic<int> foundElements;
 
 	//Mouse position for debug information
 	ui::Point mousePos;
@@ -86,6 +87,7 @@ public:
 	void render_fire();
 	void prepare_alpha(int size, float intensity);
 	void render_parts();
+	void render_parts_range(int start, int end);
 	void draw_grav_zones();
 	void draw_air();
 	void draw_grav();

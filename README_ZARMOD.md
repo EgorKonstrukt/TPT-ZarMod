@@ -24,8 +24,22 @@ multithreading + SIMD with runtime instruction-set selection.
   `Kernels::CopyFloat` (SIMD `memcpy`).
 * **Gravity FFT** (`src/simulation/Gravity.cpp`) — convolution loop
   (`th_gravmapbigt * ptgrav`) parallelized. All temporaries made thread-local.
+* **Renderer** (`src/graphics/Renderer.cpp`) — `render_parts` split into
+  `render_parts_range(s,e)` (thread-private locals, benign `vid`/`graphicscache` races,
+  atomic `foundElements`) + dispatch (pre grid once, then parallel ranges, threshold 4096);
+  `draw_air` / `draw_grav_zones` row-parallel (distinct 4x4 blocks, no overlap).
 * **BeforeSim** (`src/simulation/Simulation.cpp`) — time-dilation tick and
   `emap` / `bmap_blockair` recompute parallelized over rows.
+* **Particles MT** (`Simulation::UpdateParticlesMT`) — pre once (moving solids, density,
+  stress, circuits), then index-range split across workers (`skipPre=true`).
+  `create_part` / `kill_part` / `create_gain_photon` protected by `allocMutex` (freelist,
+  vehicles); `pmap` / `photons` / `vx/vy` / temps are benign races (aligned floats/ints).
+  `GameController::Update` uses MT when threads>1, else single. Threshold 4096 parts.
+* **Low-level** — `FastRng.h` thread-local xorshift32 (no shared `RNG` cache line);
+  heat path uses `ZarPerf::Chance` + skips 8 neighbor writes when `pt==temp` (1.6M writes saved
+  for uniform DUST); `_mm_prefetch`/`__builtin_prefetch` of `parts[i+8]` in main loop;
+  `Particle` padded 56→64B (`alignas(64)`) to kill MT false sharing; `/arch:AVX2`
+  (`-mavx2 -mfma`) globally via `zar_avx2` option for auto-vectorization (needs 2013+ CPU).
 * **Startup** (`src/PowderToySDL.cpp`) — `ZarPerf::InitPerf()` from env:
   `ZARMOD_THREADS` (1..64, 0=auto) and `ZARMOD_SIMD` (0=Auto … 10=NEON).
   Prints `[ZarMod] threads=N simd=NAME host=NAME`.

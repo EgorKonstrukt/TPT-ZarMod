@@ -7,6 +7,7 @@
 #include <vector>
 #include <set>
 #include <array>
+#include <mutex>
 
 #include "Particle.h"
 #include "Stickman.h"
@@ -195,7 +196,10 @@ public:
 	void set_emap(int x, int y);
 	int parts_avg(int ci, int ni, int t);
 	void create_arc(int sx, int sy, int dx, int dy, int midpoints, int variance, int type, int flags);
-	void UpdateParticles(int start, int end); // range inclusive on both ends
+	void UpdateParticles(int start, int end, bool skipPre = false); // range inclusive on both ends
+	void UpdateParticlesMT(int start, int end); // pre + parallel ranges
+	void UpdateParticlesPre(); // moving solids + density + stress + circuits
+	std::mutex allocMutex; // protects pfree freelist, vehicles, create/kill
 	void SimulateGoL();
 	void RecalcFreeParticles(bool do_life_dec);
 	void CheckStacking();

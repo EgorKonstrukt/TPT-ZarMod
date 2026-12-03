@@ -34,6 +34,8 @@
 #include "simulation/Simulation.h"
 #include "simulation/SimulationData.h"
 #include "simulation/Snapshot.h"
+#include "common/ZarPerf/ThreadPool.h"
+#include "common/ZarPerf/Parallel.h"
 
 #include "gui/dialogues/ErrorMessage.h"
 #include "gui/dialogues/InformationMessage.h"
@@ -936,7 +938,10 @@ void GameController::Update()
 	sim->BeforeSim();
 	if (!sim->sys_pause || sim->framerender)
 	{
-		sim->UpdateParticles(0, NPART - 1);
+		if (ZarPerf::GetGlobalThreadCount() > 1)
+			sim->UpdateParticlesMT(0, NPART - 1);
+		else
+			sim->UpdateParticles(0, NPART - 1);
 		sim->AfterSim();
 	}
 

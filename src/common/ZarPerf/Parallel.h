@@ -16,7 +16,8 @@ inline void ParallelFor(Index begin, Index end, Func &&func)
     std::size_t total = static_cast<std::size_t>(end - begin);
     std::size_t threads = GetGlobalThreadCount();
     // Small workloads run inline to avoid overhead.
-    if (threads <= 1 || total < 256)
+    // Threshold 32 allows air grid (96 rows) and small particle chunks to parallelize.
+    if (threads <= 1 || total < 32)
     {
         for (Index i = begin; i < end; ++i)
             func(i);
