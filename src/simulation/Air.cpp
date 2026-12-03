@@ -6,6 +6,8 @@
 #include "Simulation.h"
 #include "ElementClasses.h"
 #include "common/tpt-rand.h"
+#include "common/ZarPerf/Parallel.h"
+#include "common/ZarPerf/SimdKernels.h"
 
 /*float kernel[9];
 
@@ -55,25 +57,27 @@ void Air::update_airh(void)
 {
 	int x, y, i, j;
 	float odh, dh, dx, dy, f, tx, ty;
-	for (i=0; i<YRES/CELL; i++) //reduces pressure/velocity on the edges every frame
+	ZarPerf::ParallelFor(0, YRES/CELL, [&](int i) //reduces pressure/velocity on the edges every frame
 	{
 		hv[i][0] = ambientAirTemp;
 		hv[i][1] = ambientAirTemp;
 		hv[i][XRES/CELL-3] = ambientAirTemp;
 		hv[i][XRES/CELL-2] = ambientAirTemp;
 		hv[i][XRES/CELL-1] = ambientAirTemp;
-	}
-	for (i=0; i<XRES/CELL; i++) //reduces pressure/velocity on the edges every frame
+	});
+	ZarPerf::ParallelFor(0, XRES/CELL, [&](int i) //reduces pressure/velocity on the edges every frame
 	{
 		hv[0][i] = ambientAirTemp;
 		hv[1][i] = ambientAirTemp;
 		hv[YRES/CELL-3][i] = ambientAirTemp;
 		hv[YRES/CELL-2][i] = ambientAirTemp;
 		hv[YRES/CELL-1][i] = ambientAirTemp;
-	}
-	for (y=0; y<YRES/CELL; y++) //update velocity and pressure
+	});
+	ZarPerf::ParallelFor(0, YRES/CELL, [&](int y) //update velocity and pressure (heat)
 	{
-		for (x=0; x<XRES/CELL; x++)
+		int i = 0, j = 0;
+		float odh = 0.0f, dh = 0.0f, dx = 0.0f, dy = 0.0f, f = 0.0f, tx = 0.0f, ty = 0.0f;
+		for (int x=0; x<XRES/CELL; x++)
 		{
 			// Apply time dilation: (negative = loop every n frames)
 			if (sim.time_dilation[y][x] < 0 && sim.timer % (int)abs(sim.time_dilation[y][x]) != 0)
@@ -140,8 +144,8 @@ void Air::update_airh(void)
 			if (sim.time_dilation[y][x] > 0 && count <= sim.time_dilation[y][x])
 				goto air_cell_update_begin;
 		}
-	}
-	memcpy(hv, ohv, sizeof(hv));
+	});
+	ZarPerf::Kernels::CopyFloat(&hv[0][0], &ohv[0][0], (XRES/CELL)*(YRES/CELL));
 }
 
 void Air::update_air(void)
@@ -154,7 +158,7 @@ void Air::update_air(void)
 
 	if (airMode != 4) { //airMode 4 is no air/pressure update
 
-		for (i=0; i<YRES/CELL; i++) //reduces pressure/velocity on the edges every frame
+		ZarPerf::ParallelFor(0, YRES/CELL, [&](int i) //reduces pressure/velocity on the edges every frame
 		{
 			pv[i][0] = pv[i][0]*0.8f;
 			pv[i][1] = pv[i][1]*0.8f;
@@ -169,8 +173,8 @@ void Air::update_air(void)
 			vy[i][1] = vy[i][1]*0.9f;
 			vy[i][XRES/CELL-2] = vy[i][XRES/CELL-2]*0.9f;
 			vy[i][XRES/CELL-1] = vy[i][XRES/CELL-1]*0.9f;
-		}
-		for (i=0; i<XRES/CELL; i++) //reduces pressure/velocity on the edges every frame
+		});
+		ZarPerf::ParallelFor(0, XRES/CELL, [&](int i) //reduces pressure/velocity on the edges every frame
 		{
 			pv[0][i] = pv[0][i]*0.8f;
 			pv[1][i] = pv[1][i]*0.8f;
@@ -185,7 +189,7 @@ void Air::update_air(void)
 			vy[1][i] = vy[1][i]*0.9f;
 			vy[YRES/CELL-2][i] = vy[YRES/CELL-2][i]*0.9f;
 			vy[YRES/CELL-1][i] = vy[YRES/CELL-1][i]*0.9f;
-		}
+		});
 
 		for (j=1; j<YRES/CELL; j++) //clear some velocities near walls
 		{
@@ -201,35 +205,43 @@ void Air::update_air(void)
 			}
 		}
 
-		for (y=1; y<YRES/CELL; y++) //pressure adjustments from velocity
-			for (x=1; x<XRES/CELL; x++)
+		ZarPerf::ParallelFor(1, YRES/CELL, [&](int y) //pressure adjustments from velocity
 			{
-				dp = 0.0f;
-				dp += vx[y][x-1] - vx[y][x];
-				dp += vy[y-1][x] - vy[y][x];
-				pv[y][x] *= AIR_PLOSS;
-				pv[y][x] += dp*AIR_TSTEPP;
-			}
+				for (int x=1; x<XRES/CELL; x++)
+				{
+					float dp = 0.0f;
+					dp += vx[y][x-1] - vx[y][x];
+					dp += vy[y-1][x] - vy[y][x];
+					pv[y][x] *= AIR_PLOSS;
+					pv[y][x] += dp*AIR_TSTEPP;
+				}
+			});
 
-		for (y=0; y<YRES/CELL-1; y++) //velocity adjustments from pressure
-			for (x=0; x<XRES/CELL-1; x++)
+		ZarPerf::ParallelFor(0, YRES/CELL-1, [&](int y) //velocity adjustments from pressure
 			{
-				dx = dy = 0.0f;
-				dx += pv[y][x] - pv[y][x+1];
-				dy += pv[y][x] - pv[y+1][x];
-				vx[y][x] *= AIR_VLOSS;
-				vy[y][x] *= AIR_VLOSS;
-				vx[y][x] += dx*AIR_TSTEPV;
-				vy[y][x] += dy*AIR_TSTEPV;
-				if (bmap_blockair[y][x] || bmap_blockair[y][x+1])
-					vx[y][x] = 0;
-				if (bmap_blockair[y][x] || bmap_blockair[y+1][x])
-					vy[y][x] = 0;
-			}
+				for (int x=0; x<XRES/CELL-1; x++)
+				{
+					float dx = 0.0f, dy = 0.0f;
+					dx += pv[y][x] - pv[y][x+1];
+					dy += pv[y][x] - pv[y+1][x];
+					vx[y][x] *= AIR_VLOSS;
+					vy[y][x] *= AIR_VLOSS;
+					vx[y][x] += dx*AIR_TSTEPV;
+					vy[y][x] += dy*AIR_TSTEPV;
+					if (bmap_blockair[y][x] || bmap_blockair[y][x+1])
+						vx[y][x] = 0;
+					if (bmap_blockair[y][x] || bmap_blockair[y+1][x])
+						vy[y][x] = 0;
+				}
+			});
 
-		for (y=0; y<YRES/CELL; y++) //update velocity and pressure
-			for (x=0; x<XRES/CELL; x++)
+		ZarPerf::ParallelFor(0, YRES/CELL, [&](int y) //update velocity and pressure
 			{
+			for (int x=0; x<XRES/CELL; x++)
+			{
+				float dp = 0.0f, dx = 0.0f, dy = 0.0f, f = 0.0f, tx = 0.0f, ty = 0.0f;
+				float stepX = 0.0f, stepY = 0.0f;
+				int i = 0, j = 0, step = 0, stepLimit = 0;
 				// Apply time dilation: (negative = loop every n frames)
 				if (sim.time_dilation[y][x] < 0 && sim.timer % (int)abs(sim.time_dilation[y][x]) != 0)
 					continue;
@@ -362,9 +374,10 @@ void Air::update_air(void)
 				if (sim.time_dilation[y][x] > 0 && count <= sim.time_dilation[y][x])
 					goto air_cell_update_begin;
 			}
-		memcpy(vx, ovx, sizeof(vx));
-		memcpy(vy, ovy, sizeof(vy));
-		memcpy(pv, opv, sizeof(pv));
+		});
+		ZarPerf::Kernels::CopyFloat(&vx[0][0], &ovx[0][0], (XRES/CELL)*(YRES/CELL));
+		ZarPerf::Kernels::CopyFloat(&vy[0][0], &ovy[0][0], (XRES/CELL)*(YRES/CELL));
+		ZarPerf::Kernels::CopyFloat(&pv[0][0], &opv[0][0], (XRES/CELL)*(YRES/CELL));
 	}
 }
 

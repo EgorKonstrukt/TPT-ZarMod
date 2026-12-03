@@ -51,6 +51,8 @@ public:
 	void SetSoundEnabled(bool enabled);
 
 	void SetMomentumScroll(bool momentumScroll);
+	void SetSimdLevel(int level);
+	void SetThreadCount(int count);
 	
 	void Exit();
 	OptionsView * GetView();

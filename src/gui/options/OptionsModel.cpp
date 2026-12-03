@@ -11,6 +11,9 @@
 #include "gui/interface/Engine.h"
 #include "gui/game/GameModel.h"
 #include <algorithm>
+#include "common/ZarPerf/SimdDispatch.h"
+#include "common/ZarPerf/ThreadPool.h"
+#include "common/ZarPerf/PerfConfig.h"
 
 OptionsModel::OptionsModel(GameModel * gModel_) {
 	gModel = gModel_;
@@ -372,6 +375,47 @@ void OptionsModel::SetMomentumScroll(bool state)
 {
 	Client::Ref().SetPref("MomentumScroll", state);
 	ui::Engine::Ref().MomentumScroll = state;
+	notifySettingsChanged();
+}
+
+int OptionsModel::GetSimdLevel()
+{
+	int v = (int)Client::Ref().GetPrefNumber("Perf.SimdLevel", 0);
+	if (v < 0 || v > 10)
+		v = 0;
+	return v;
+}
+
+void OptionsModel::SetSimdLevel(int level)
+{
+	if (level < 0)
+		level = 0;
+	if (level > 10)
+		level = 10;
+	Client::Ref().SetPref("Perf.SimdLevel", int(level));
+	ZarPerf::SetSimdLevel(ZarPerf::SimdLevelFromInt(level));
+	notifySettingsChanged();
+}
+
+int OptionsModel::GetThreadCount()
+{
+	int hw = (int)ZarPerf::ThreadPool::HardwareThreads();
+	int v = (int)Client::Ref().GetPrefNumber("Perf.ThreadCount", hw);
+	if (v < 1)
+		v = 1;
+	if (v > 64)
+		v = 64;
+	return v;
+}
+
+void OptionsModel::SetThreadCount(int count)
+{
+	if (count < 1)
+		count = 1;
+	if (count > 64)
+		count = 64;
+	Client::Ref().SetPref("Perf.ThreadCount", int(count));
+	ZarPerf::SetGlobalThreadCount((std::size_t)count);
 	notifySettingsChanged();
 }
 

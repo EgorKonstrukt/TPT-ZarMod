@@ -168,6 +168,16 @@ void OptionsController::SetMomentumScroll(bool momentumScroll)
 	model->SetMomentumScroll(momentumScroll);
 }
 
+void OptionsController::SetSimdLevel(int level)
+{
+	model->SetSimdLevel(level);
+}
+
+void OptionsController::SetThreadCount(int count)
+{
+	model->SetThreadCount(count);
+}
+
 void OptionsController::Exit()
 {
 	view->CloseActiveWindow();

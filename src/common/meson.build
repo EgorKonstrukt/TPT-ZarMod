@@ -4,3 +4,5 @@ common_files += files(
 	'tpt-rand.cpp',
 	'tpt-thread-local.cpp',
 )
+
+subdir('ZarPerf')

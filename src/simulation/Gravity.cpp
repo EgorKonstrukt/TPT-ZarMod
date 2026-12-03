@@ -8,6 +8,8 @@
 #include "Misc.h"
 #include "Simulation.h"
 #include "SimulationData.h"
+#include "common/ZarPerf/Parallel.h"
+#include "common/ZarPerf/SimdKernels.h"
 
 
 Gravity::Gravity()
@@ -262,7 +264,7 @@ void Gravity::update_grav()
 {
 	int xblock2 = XRES/CELL*2, yblock2 = YRES/CELL*2;
 	int fft_tsize = (xblock2/2+1)*yblock2;
-	float mr, mc, pr, pc, gr, gc;
+	(void)0; // ZarMod: locals now inside parallel lambda
 	if (memcmp(th_ogravmap, th_gravmap, sizeof(float)*(XRES/CELL)*(YRES/CELL)) != 0)
 	{
 		th_gravchanged = 1;
@@ -278,24 +280,23 @@ void Gravity::update_grav()
 		}
 		//transform gravmap
 		fftwf_execute(plan_gravmap);
-		//do convolution (multiply the complex numbers)
-		for (int i = 0; i < fft_tsize; i++)
-		{
-			mr = th_gravmapbigt[i][0];
-			mc = th_gravmapbigt[i][1];
-			pr = th_ptgravxt[i][0];
-			pc = th_ptgravxt[i][1];
-			gr = mr*pr-mc*pc;
-			gc = mr*pc+mc*pr;
+		//do convolution (multiply the complex numbers) - ZarMod multithreaded
+		ZarPerf::ParallelFor(0, fft_tsize, [&](int i) {
+			float mr = th_gravmapbigt[i][0];
+			float mc = th_gravmapbigt[i][1];
+			float pr = th_ptgravxt[i][0];
+			float pc = th_ptgravxt[i][1];
+			float gr = mr*pr-mc*pc;
+			float gc = mr*pc+mc*pr;
 			th_gravxbigt[i][0] = gr;
 			th_gravxbigt[i][1] = gc;
-			pr = th_ptgravyt[i][0];
-			pc = th_ptgravyt[i][1];
-			gr = mr*pr-mc*pc;
-			gc = mr*pc+mc*pr;
-			th_gravybigt[i][0] = gr;
-			th_gravybigt[i][1] = gc;
-		}
+			float pr2 = th_ptgravyt[i][0];
+			float pc2 = th_ptgravyt[i][1];
+			float gr2 = mr*pr2-mc*pc2;
+			float gc2 = mr*pc2+mc*pr2;
+			th_gravybigt[i][0] = gr2;
+			th_gravybigt[i][1] = gc2;
+		});
 		//inverse transform, and copy from padded arrays into normal velocity maps
 		fftwf_execute(plan_gravx_inverse);
 		fftwf_execute(plan_gravy_inverse);

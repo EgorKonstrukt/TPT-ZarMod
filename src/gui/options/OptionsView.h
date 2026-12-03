@@ -41,6 +41,8 @@ class VanillaOptionsView: public OptionsView
 	ui::DropDown * edgeMode;
 	ui::DropDown * temperatureScale;
 	ui::DropDown * scale;
+	ui::DropDown * simdLevel;
+	ui::DropDown * threadCount;
 	ui::Checkbox * resizable;
 	ui::Checkbox * fullscreen;
 	ui::Checkbox * altFullscreen;

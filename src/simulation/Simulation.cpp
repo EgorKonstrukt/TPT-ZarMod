@@ -18,6 +18,10 @@
 #include "Stasis.h"
 #include "Sample.h"
 #include "Snapshot.h"
+#include "common/ZarPerf/Parallel.h"
+#include "common/ZarPerf/SimdKernels.h"
+#include "common/ZarPerf/PerfConfig.h"
+#include "common/ZarPerf/SimdDispatch.h"
 
 #include "Misc.h"
 #include "ToolClasses.h"
@@ -5478,8 +5482,8 @@ void Simulation::BeforeSim()
 
 		// Tick time dilation down to 0
 		if (timer % 4 == 0) {
-			for (unsigned int y = 0; y < YRES / CELL; ++y)
-			for (unsigned int x = 0; x < XRES / CELL; ++x) {
+			ZarPerf::ParallelFor(0u, (unsigned int)(YRES / CELL), [&](unsigned int y) {
+				for (unsigned int x = 0; x < XRES / CELL; ++x) {
 				if (time_dilation[y][x] < 0)
 					++time_dilation[y][x];
 				else if (time_dilation[y][x] > 0)
@@ -5490,7 +5494,8 @@ void Simulation::BeforeSim()
 					time_dilation[y][x] = MIN_TIME_DILATION;
 				else if (time_dilation[y][x] > MAX_TIME_DILATION)
 					time_dilation[y][x] = MAX_TIME_DILATION;
-			}
+				}
+			});
 		}
 
 		RecalculateFaraday();
@@ -5541,18 +5546,16 @@ void Simulation::BeforeSim()
 
 	if (!sys_pause || framerender)
 	{
-		// decrease wall conduction, make walls block air and ambient heat
-		int x, y;
-		for (y = 0; y < YRES/CELL; y++)
-		{
-			for (x = 0; x < XRES/CELL; x++)
+		// decrease wall conduction, make walls block air and ambient heat (ZarMod multithreaded)
+		ZarPerf::ParallelFor(0, YRES/CELL, [&](int y) {
+			for (int x = 0; x < XRES/CELL; x++)
 			{
 				if (emap[y][x])
 					emap[y][x] --;
 				air->bmap_blockair[y][x] = (bmap[y][x]==WL_WALL || bmap[y][x]==WL_WALLELEC || bmap[y][x]==WL_BLOCKAIR || (bmap[y][x]==WL_EWALL && !emap[y][x]));
 				air->bmap_blockairh[y][x] = (bmap[y][x]==WL_WALL || bmap[y][x]==WL_WALLELEC || bmap[y][x]==WL_BLOCKAIR || bmap[y][x]==WL_GRAV || (bmap[y][x]==WL_EWALL && !emap[y][x])) ? 0x8:0;
 			}
-		}
+		});
 
 		// check for stacking and create BHOL if found
 		if (force_stacking_check || RNG::Ref().chance(1, 10))

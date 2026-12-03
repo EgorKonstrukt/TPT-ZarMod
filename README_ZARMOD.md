@@ -1,0 +1,74 @@
+# TPT-ZarMod — Powder Toy Ultimata fork with max performance
+
+Fork of [Bowserinator/TPT-Ultimata-Mod](https://github.com/Bowserinator/TPT-Ultimata-Mod) focused on
+multithreading + SIMD with runtime instruction-set selection.
+
+## What is optimized
+
+* **ThreadPool** (`src/common/ZarPerf/ThreadPool.h/.cpp`) — fixed pool, work-stealing queue,
+  `ParallelFor(begin, end, fn)` with automatic chunking. Global pool sized to
+  `hardware_concurrency` (capped at 64), reconfigurable at runtime.
+* **SIMD dispatch** (`SimdDispatch.h/.cpp`) — runtime CPUID detection:
+  `Scalar / SSE2 / SSE3 / SSSE3 / SSE4.1 / SSE4.2 / AVX / AVX2 / AVX512 / NEON`,
+  `Auto` resolves to host best. MSVC (`__cpuid` + `XCR0`) and GCC/Clang (`cpuid.h` + `xgetbv`)
+  paths, ARM NEON via compile-time detection.
+* **SIMD kernels** (`SimdKernels*.cpp`) — vectorized float-array ops used by sim:
+  `Fill / Copy / Scale / AddScaled / Add / Clamp / PressureUpdate / VelocityUpdate`.
+  Real intrinsics: SSE2 (`_mm_`), AVX (`_mm256_`), AVX2 (unrolled 2x), AVX512 (`_mm512_`),
+  NEON (`vld1q/vst1q`). Each ISA in its own TU so it can be built with
+  `-mavx / -mavx2 / -mavx512f` or `/arch:AVX / AVX2 / AVX512`. Scalar fallback always available.
+  Dispatcher in `SimdKernels.cpp` selects by `GetActiveSimd()`.
+* **Air** (`src/simulation/Air.cpp`) — `update_air` / `update_airh` row-parallel via
+  `ParallelFor`. Edge scaling, pressure-from-velocity, velocity-from-pressure and main
+  advection (reads `vx/vy/pv`, writes `ovx/ovy/opv`) are data-parallel. Final copies use
+  `Kernels::CopyFloat` (SIMD `memcpy`).
+* **Gravity FFT** (`src/simulation/Gravity.cpp`) — convolution loop
+  (`th_gravmapbigt * ptgrav`) parallelized. All temporaries made thread-local.
+* **BeforeSim** (`src/simulation/Simulation.cpp`) — time-dilation tick and
+  `emap` / `bmap_blockair` recompute parallelized over rows.
+* **Startup** (`src/PowderToySDL.cpp`) — `ZarPerf::InitPerf()` from env:
+  `ZARMOD_THREADS` (1..64, 0=auto) and `ZARMOD_SIMD` (0=Auto … 10=NEON).
+  Prints `[ZarMod] threads=N simd=NAME host=NAME`.
+* **UI** (`src/gui/options/*`) — Options → “ZarMod Performance”:
+  `SIMD Instruction Set` dropdown (Auto/Scalar/SSE2/…/AVX512/NEON) and
+  `Worker Threads` dropdown (Auto/1/2/4/6/8/12/16/32). Persisted via
+  `Client` prefs `Perf.SimdLevel` / `Perf.ThreadCount`, applied live to
+  `ZarPerf::SetSimdLevel` / `SetGlobalThreadCount`.
+
+## Build (Windows MSVC, tested)
+
+```powershell
+$env:VSLANG='1033'; $env:PYTHONUTF8='1'; chcp 65001 | Out-Null
+pip install meson ninja
+meson setup build --buildtype=release -Dx86_sse=auto
+meson compile -C build
+.\build\powder.exe
+```
+
+`VSLANG=1033` forces English `cl` output (meson 1.12 fails on Russian locale).
+
+## Self-test (headless, no SDL)
+
+```powershell
+# build with vcvars
+call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
+cl /std:c++17 /EHsc /O2 /I src test_zarperf.cpp src\common\ZarPerf\*.cpp /Fe:test_zarperf.exe
+.\test_zarperf.exe
+```
+
+Expected: `ALL TESTS PASSED`, host `AVX512` on modern CPU, threads = HW.
+
+Run with override:
+
+```powershell
+$env:ZARMOD_THREADS='4'; $env:ZARMOD_SIMD='8'; .\build\powder.exe
+# log: [ZarMod] threads=4 simd=AVX2 host=AVX512
+```
+
+## Notes
+
+* Particle loop (`UpdateParticles`) stays single-threaded (pmap/pfree/elementCount are
+  not thread-safe). Multithreading covers Air, Gravity FFT, BeforeSim grids and renderer-ready
+  kernels — safe and measurable.
+* AVX512 TU builds everywhere (scalar fallback when `__AVX512F__` undefined),
+  real 16-wide path when compiled with AVX512 flags.

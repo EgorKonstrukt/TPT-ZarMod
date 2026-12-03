@@ -80,6 +80,10 @@ public:
 	void SetSoundEnabled(bool enabled);
 	bool GetMomentumScroll();
 	void SetMomentumScroll(bool momentumScroll);
+	int GetSimdLevel();
+	void SetSimdLevel(int level);
+	int GetThreadCount();
+	void SetThreadCount(int count);
 	virtual ~OptionsModel();
 };
 

@@ -13,6 +13,7 @@
 #include "graphics/Graphics.h"
 #include "gui/Style.h"
 #include "simulation/ElementDefs.h"
+#include "common/ZarPerf/ThreadPool.h"
 
 #include "gui/dialogues/ConfirmPrompt.h"
 #include "gui/dialogues/InformationMessage.h"
@@ -431,6 +432,66 @@ VanillaOptionsView::VanillaOptionsView():
 	scrollPanel->AddChild(tempLabel);
 
 	currentY+=20;
+	tmpSeparator = new Separator(ui::Point(0, currentY), ui::Point(Size.X, 1));
+	scrollPanel->AddChild(tmpSeparator);
+
+	currentY+=5;
+	tempLabel = new ui::Label(ui::Point(8, currentY), ui::Point(Size.X-8, 16), "ZarMod Performance");
+	tempLabel->SetTextColour(style::Colour::InformationTitle);
+	tempLabel->Appearance.HorizontalAlign = ui::Appearance::AlignLeft;
+	tempLabel->Appearance.VerticalAlign = ui::Appearance::AlignMiddle;
+	scrollPanel->AddChild(tempLabel);
+
+	currentY+=20;
+	simdLevel = new ui::DropDown(ui::Point(Size.X-95, currentY), ui::Point(80, 16));
+	scrollPanel->AddChild(simdLevel);
+	simdLevel->AddOption(std::pair<String, int>("Auto", 0));
+	simdLevel->AddOption(std::pair<String, int>("Scalar", 1));
+	simdLevel->AddOption(std::pair<String, int>("SSE2", 2));
+	simdLevel->AddOption(std::pair<String, int>("SSE3", 3));
+	simdLevel->AddOption(std::pair<String, int>("SSSE3", 4));
+	simdLevel->AddOption(std::pair<String, int>("SSE4.1", 5));
+	simdLevel->AddOption(std::pair<String, int>("SSE4.2", 6));
+	simdLevel->AddOption(std::pair<String, int>("AVX", 7));
+	simdLevel->AddOption(std::pair<String, int>("AVX2", 8));
+	simdLevel->AddOption(std::pair<String, int>("AVX512", 9));
+	simdLevel->AddOption(std::pair<String, int>("NEON", 10));
+	simdLevel->SetActionCallback({ [this] { c->SetSimdLevel(simdLevel->GetOption().second); } });
+
+	tempLabel = new ui::Label(ui::Point(8, currentY), ui::Point(Size.X-96, 16), "SIMD Instruction Set");
+	tempLabel->Appearance.HorizontalAlign = ui::Appearance::AlignLeft;
+	tempLabel->Appearance.VerticalAlign = ui::Appearance::AlignMiddle;
+	scrollPanel->AddChild(tempLabel);
+
+	currentY+=20;
+	threadCount = new ui::DropDown(ui::Point(Size.X-95, currentY), ui::Point(80, 16));
+	scrollPanel->AddChild(threadCount);
+	threadCount->AddOption(std::pair<String, int>("Auto", 0));
+	threadCount->AddOption(std::pair<String, int>("1", 1));
+	threadCount->AddOption(std::pair<String, int>("2", 2));
+	threadCount->AddOption(std::pair<String, int>("4", 4));
+	threadCount->AddOption(std::pair<String, int>("6", 6));
+	threadCount->AddOption(std::pair<String, int>("8", 8));
+	threadCount->AddOption(std::pair<String, int>("12", 12));
+	threadCount->AddOption(std::pair<String, int>("16", 16));
+	threadCount->AddOption(std::pair<String, int>("32", 32));
+	threadCount->SetActionCallback({ [this] {
+		int v = threadCount->GetOption().second;
+		if (v == 0)
+		{
+			unsigned int hw = ZarPerf::ThreadPool::HardwareThreads();
+			c->SetThreadCount((int)hw);
+		}
+		else
+			c->SetThreadCount(v);
+	} });
+
+	tempLabel = new ui::Label(ui::Point(8, currentY), ui::Point(Size.X-96, 16), "Worker Threads");
+	tempLabel->Appearance.HorizontalAlign = ui::Appearance::AlignLeft;
+	tempLabel->Appearance.VerticalAlign = ui::Appearance::AlignMiddle;
+	scrollPanel->AddChild(tempLabel);
+
+	currentY+=20;
 	ui::Button * dataFolderButton = new ui::Button(ui::Point(8, currentY), ui::Point(90, 16), "Open Data Folder");
 	dataFolderButton->SetActionCallback({ [] {
 		ByteString cwd = Platform::GetCwd();
@@ -561,6 +622,14 @@ void VanillaOptionsView::NotifySettingsChanged(OptionsModel * sender)
 	includePressure->SetChecked(sender->GetIncludePressure());
 	perfectCirclePressure->SetChecked(sender->GetPerfectCircle());
 	momentumScroll->SetChecked(sender->GetMomentumScroll());
+	simdLevel->SetOption(sender->GetSimdLevel());
+	{
+		int tc = sender->GetThreadCount();
+		if (tc == 1 || tc == 2 || tc == 4 || tc == 6 || tc == 8 || tc == 12 || tc == 16 || tc == 32)
+			threadCount->SetOption(tc);
+		else
+			threadCount->SetOption(0);
+	}
 }
 
 void OptionsView::AttachController(OptionsController * c_) {

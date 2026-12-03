@@ -16,6 +16,9 @@
 #ifdef X86_SSE3
 #include <pmmintrin.h>
 #endif
+#include "common/ZarPerf/PerfConfig.h"
+#include "common/ZarPerf/SimdDispatch.h"
+#include "common/ZarPerf/ThreadPool.h"
 
 #include <iostream>
 #if defined(LIN)
@@ -36,6 +39,7 @@
 #endif
 #include <sys/stat.h>
 
+#include <cstdlib>
 #include "Format.h"
 #include "Misc.h"
 
@@ -852,6 +856,29 @@ int main(int argc, char * argv[])
 #ifdef X86_SSE3
 	_MM_SET_DENORMALS_ZERO_MODE(_MM_DENORMALS_ZERO_ON);
 #endif
+
+	// ZarMod performance init: threads + SIMD dispatch.
+	{
+		unsigned int hw = ZarPerf::ThreadPool::HardwareThreads();
+		const char *envThreads = std::getenv("ZARMOD_THREADS");
+		unsigned int numThreads = hw;
+		if (envThreads && envThreads[0])
+		{
+			int v = std::atoi(envThreads);
+			if (v >= 1 && v <= 64)
+				numThreads = (unsigned int)v;
+			else if (v == 0)
+				numThreads = 1;
+		}
+		const char *envSimd = std::getenv("ZARMOD_SIMD");
+		int simdLevel = 0;
+		if (envSimd && envSimd[0])
+			simdLevel = std::atoi(envSimd);
+		ZarPerf::InitPerf(numThreads, simdLevel);
+		std::cout << "[ZarMod] threads=" << ZarPerf::GetNumThreads()
+			<< " simd=" << ZarPerf::SimdLevelName(ZarPerf::GetActiveSimd())
+			<< " host=" << ZarPerf::SimdLevelName(ZarPerf::DetectHostSimd()) << std::endl;
+	}
 
 	GameController * gameController = NULL;
 
